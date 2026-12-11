@@ -103,3 +103,30 @@ export function availableAt(report: VarReport | null, key: string, nth: number):
   const always = report.vars.filter((v) => v.source === "_data" || v.source === "_vars" || v.source === "ym").map((v) => v.name);
   return new Set([...run.available, ...always]);
 }
+
+/** The `{{ … }}` around 'offset' in 'text', with its inner expression. */
+export function templateAt(text: string, offset: number): { start: number; end: number; expr: string } | null {
+  const RE = /\{\{([\s\S]*?)\}\}/g;
+  for (let m; (m = RE.exec(text)); ) {
+    if (offset >= m.index && offset <= m.index + m[0].length) return { start: m.index, end: m.index + m[0].length, expr: m[1].trim() };
+  }
+  return null;
+}
+
+const JINJA_WORDS = new Set(["and", "or", "not", "in", "is", "if", "else", "true", "false", "none", "True", "False", "None", "loop"]);
+
+/**
+ * The variable paths an expression reads: `M_f`, `beam.span`, `loads[0]`.
+ * Filters (after `|`), their arguments, strings and Jinja words are skipped.
+ */
+export function pathsIn(expr: string): string[] {
+  const head = expr.replace(/'[^']*'|"[^"]*"/g, " ").split("|")[0];
+  const out: string[] = [];
+  const RE = /(?<![\w.\]])[^\W\d]\w*(?:\.\w+|\[\s*(?:-?\d+|'[^']*'|"[^"]*")\s*\])*/gu;
+  for (const m of head.matchAll(RE)) {
+    if (/^\s*\(/.test(head.slice(m.index! + m[0].length))) continue; // a function: max(a, b)
+    const name = m[0].split(/[.[]/)[0];
+    if (!JINJA_WORDS.has(name) && !out.includes(m[0])) out.push(m[0]);
+  }
+  return out;
+}

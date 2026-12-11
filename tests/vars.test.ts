@@ -79,3 +79,21 @@ describe("_vars rows", () => {
     expect(() => writeVars(front, [{ name: "x", text: "[1, 2" }])).toThrow();
   });
 });
+
+import { pathsIn, templateAt } from "../src/core/vars";
+describe("{{ }} under the pointer", () => {
+  const text = "The {{ bridge }} spans {{ beam.span }} m.";
+  it("finds the template around an offset, braces included", () => {
+    expect(templateAt(text, 8)).toEqual({ start: 4, end: 16, expr: "bridge" });
+    expect(templateAt(text, 4)?.expr).toBe("bridge");
+    expect(templateAt(text, 30)?.expr).toBe("beam.span");
+    expect(templateAt(text, 18)).toBeNull();
+  });
+  it("reads the paths an expression uses, not filters or strings", () => {
+    expect(pathsIn("M_f")).toEqual(["M_f"]);
+    expect(pathsIn("M_f | round(2)")).toEqual(["M_f"]);
+    expect(pathsIn("span * 2 + beam.supports[0]")).toEqual(["span", "beam.supports[0]"]);
+    expect(pathsIn("'yes' if ok else 'no'")).toEqual(["ok"]);
+    expect(pathsIn("max(a, b)")).toEqual(["a", "b"]);
+  });
+});

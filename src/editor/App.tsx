@@ -19,6 +19,7 @@ import { availableAt, complete } from "../core/vars";
 import type { Host, RenderResult, VarReport } from "../host/host";
 import { getEnv, setEnv, useEnv } from "./store";
 import { Inspector } from "./vars/Inspector";
+import { VarHover } from "./vars/VarHover";
 import { VarsEditor } from "./vars/VarsEditor";
 import { classifyPaste, type PasteChoice } from "../core/paste";
 import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
@@ -329,16 +330,18 @@ export function App({ host }: { host: Host }) {
   currentRef.current = current;
 
   // The names a `{{ }}` or `$var` at the cursor can use.
-  const atCursor = useMemo(() => {
-    if (!vars) return null;
-    const base = new Set(vars.vars.filter((v) => ["_vars", "_data", "ym"].includes(v.source ?? "")).map((v) => v.name));
-    if (!cursorId) return base;
-    const own = getEnv().availableByBlock.get(cursorId);
+  /** The names that exist at a block: those after the last ym block above it. */
+  const namesAt = useCallback((blockId: string | null): Set<string> | null => {
+    const report = getEnv().vars;
+    if (!report) return null;
+    const base = new Set(report.vars.filter((v) => ["_vars", "_data", "ym"].includes(v.source ?? "")).map((v) => v.name));
+    if (!blockId) return base;
+    const own = getEnv().availableByBlock.get(blockId);
     if (own) return own;
     let last: Set<string> | null = null;
     const walk = (blocks: any[]): boolean => {
       for (const b of blocks) {
-        if (b.id === cursorId) return true;
+        if (b.id === blockId) return true;
         if (b.type === "ym" && afterBlock.current.has(b.id)) last = afterBlock.current.get(b.id)!;
         if (walk(b.children ?? [])) return true;
       }
@@ -346,7 +349,8 @@ export function App({ host }: { host: Host }) {
     };
     walk(editor.document);
     return last ?? base;
-  }, [vars, cursorId, editor]);
+  }, [editor]);
+  const atCursor = useMemo(() => (vars ? namesAt(cursorId) : null), [vars, cursorId, namesAt]);
 
   const insertVar = (path: string) => {
     editor.focus();
@@ -553,6 +557,7 @@ export function App({ host }: { host: Host }) {
       <main className="split">
         <section className="page" ref={wrap}>
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
+          <VarHover container={wrap} namesAt={namesAt} />
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
             onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); }}
             onSelectionChange={() => setCursorId(editor.getTextCursorPosition().block.id)}>

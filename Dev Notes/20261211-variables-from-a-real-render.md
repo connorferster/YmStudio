@@ -52,3 +52,12 @@ The `_vars` editor runs docked in the Variables tab, or popped out with `window.
 - **ymprint uses ruamel, not PyYAML.** `import yaml` fails in its environment.
 - **`_vars` values are YAML.** `6` stays an int and `"42"` stays a string. Each row is validated alone, and nothing is written while any row fails.
 - **Playwright.** React keeps a controlled input's `value` attribute in sync, so an `input[value="$members"]` locator stops matching once you type. Hold the element handle instead.
+
+## Values on hover in prose
+
+`{{ … }}` in paragraphs is plain text to BlockNote, so the hover reads the rendered DOM instead of adding a ProseMirror plugin:
+
+- `caretPositionFromPoint` gives the caret under the pointer. A Range from the block's `.bn-inline-content` to that caret gives its character offset, which is correct across styled runs: `**{{ inspected }}**` is a separate `<strong>`.
+- `templateAt` finds the `{{ }}` around the offset. `pathsIn` lists the paths the expression reads, skipping filters (`| round(1)`), function names (`max(`), strings and Jinja words. So `{{ span * 2 }}` shows `span`.
+- Availability is checked at the hovered block: a name that exists only after a later `_py` or `_hc` gets a warning. That matches the order ymprint runs in.
+- The tooltip appears after a 250 ms rest and is keyed by template, so sweeping across text doesn't flicker it. It hides on scroll, on any key, and when the pointer leaves.

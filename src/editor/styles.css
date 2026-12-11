@@ -195,3 +195,12 @@ kbd { font-size: 11px; opacity: .7; }
 .ym-row .ym-grid input:not([type=checkbox]), .ym-grid .ro, .ym-row .var-input input, .vars-editor input.mono {
   font-feature-settings: "calt" 0, "liga" 0; font-variant-ligatures: none;
 }
+/* {{ }} values on hover */
+.var-hover { position: fixed; z-index: 70; max-width: 370px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 7px; box-shadow: 0 6px 20px rgba(0,0,0,.14); font-size: 13px; pointer-events: none; }
+.var-hover .vh-expr { color: var(--mute); margin-bottom: 4px; }
+.var-hover .vh-row { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 2px 0; }
+.var-hover .vh-name { font: 600 12.5px "JetBrains Mono", monospace; }
+.var-hover .vh-val { font: 13px "JetBrains Mono", monospace; color: var(--accent-ink); overflow-wrap: anywhere; font-feature-settings: "calt" 0; }
+.var-hover .vh-meta { grid-column: 2; color: var(--mute); font-size: 12px; }
+.var-hover .vh-warn { grid-column: 1 / -1; color: #b3261e; font-size: 12.5px; margin-top: 2px; }
+.var-hover .vh-row > .vh-warn:only-of-type { grid-column: 2; }
