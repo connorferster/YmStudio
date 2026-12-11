@@ -68,7 +68,7 @@ li{margin-bottom:6px;max-width:66ch}
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 1: the full loop works</span>
+    <span class="status">Milestone 2: desktop shell built</span>
     <h1 style="margin-top:14px">A block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
@@ -128,7 +128,7 @@ li{margin-bottom:6px;max-width:66ch}
   <h2>Possibilities</h2>
   <p>What a schema-aware editor makes possible beyond what a text editor can do, roughly in the order I'd try them.</p>
   <div class="ideas">
-    <div class="idea"><h3>Electron shell <span class="tag">next</span></h3><p>The desktop app around the same UI: native open and save dialogs, a recent-files list, the clipboard and dropped files straight from the OS, and the PDF in Chromium's own viewer.</p></div>
+    <div class="idea"><h3>Electron shell <span class="tag">built, untried</span></h3><p>The desktop app around the same UI: native open dialogs, recent files, the clipboard and dropped files straight from the OS. Next: try it on a desktop, then package it for Windows, macOS and Linux.</p></div>
     <div class="idea"><h3>Live preview <span class="tag">next</span></h3><p>Render on save, or a second after typing stops, the way <code>ym live</code> does, with each block's errors shown on the block itself.</p></div>
     <div class="idea"><h3>Variables in context</h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
     <div class="idea"><h3>Tables as grids</h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
@@ -142,6 +142,10 @@ li{margin-bottom:6px;max-width:66ch}
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="entry"><div class="when">Dec 11<span>desktop shell</span></div><div>
+      <p>The Electron app is written and builds: the same UI, with the host over IPC instead of HTTP. It has native open dialogs, a File menu with recent documents, links that open in the browser, and images and PDFs served over a <code>ymasset://</code> scheme rather than <code>file://</code>.</p>
+      <p><b>Not launched yet.</b> This machine has no display and no GTK, so the window has not been opened. The code it runs (files, schema, images, render) is the Node code the demos above use. To try it: <code>npm run electron -- examples/demo/report.yml</code>.</p>
+    </div></div>
     <div class="entry"><div class="when">Dec 11<span>milestone 1</span></div><div>
       <p>The repo is <code>~/ymprint-editor</code>: Vite, React, BlockNote 0.57, Electron 45 and the <code>yaml</code> library, on Node 26 LTS.</p>
       <ul>
