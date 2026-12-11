@@ -83,6 +83,6 @@ jobs:
           files=(release/*.exe release/*.dmg release/*.AppImage release/*.deb)
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
             gh release create "$GITHUB_REF_NAME" --title "YmStudio $GITHUB_REF_NAME" \
-              --notes-file .github/release-notes.md --prerelease || \
+              --notes-file .github/release-notes.md || \
             gh release view "$GITHUB_REF_NAME" >/dev/null  # another job created it first
           gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber

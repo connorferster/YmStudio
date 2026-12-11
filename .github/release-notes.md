@@ -1,4 +1,4 @@
-An early build of YmStudio for trying out. Expect rough edges, and please report what you find in [Issues](https://github.com/connorferster/YmStudio/issues).
+An early preview of YmStudio for trying out. Expect rough edges, and please report what you find in [Issues](https://github.com/connorferster/YmStudio/issues).
 
 **Before you start:** YmStudio renders with [ymprint](https://github.com/StructuralPython/ymprint), installed separately:
 

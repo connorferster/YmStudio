@@ -4,14 +4,18 @@
  * document's blocks, then quit with 0. On Linux run it under xvfb-run.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const release = resolve("release");
 const candidates = {
   linux: [join(release, "linux-unpacked", "ymstudio")],
   win32: [join(release, "win-unpacked", "YmStudio.exe")],
-  darwin: readdirSync(release).filter((d) => d.startsWith("mac")).map((d) => join(release, d, "YmStudio.app", "Contents", "MacOS", "YmStudio")),
+  // The build for this machine's own chip first: the Intel build runs under
+  // Rosetta on Apple Silicon, whose first launch can take minutes.
+  darwin: (process.arch === "arm64" ? ["mac-arm64", "mac"] : ["mac", "mac-arm64"])
+    .filter((d) => existsSync(join(release, d)))
+    .map((d) => join(release, d, "YmStudio.app", "Contents", "MacOS", "YmStudio")),
 }[process.platform] ?? [];
 const exe = candidates.find((p) => existsSync(p));
 if (!exe) {

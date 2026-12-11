@@ -78,14 +78,14 @@ li{margin-bottom:6px;max-width:66ch}
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 3: data features built</span>
-    <h1 style="margin-top:14px">A block editor that writes ymprint YAML</h1>
+    <span class="status">Milestone 4: public preview, v0.1.0</span>
+    <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>99 / 99</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>106 / 106</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
@@ -142,7 +142,7 @@ li{margin-bottom:6px;max-width:66ch}
   <h2>Possibilities</h2>
   <p>What a schema-aware editor makes possible beyond what a text editor can do, roughly in the order I'd try them.</p>
   <div class="ideas">
-    <div class="idea"><h3>Electron shell <span class="tag">built, untried</span></h3><p>The desktop app around the same UI: native open dialogs, recent files, the clipboard and dropped files straight from the OS. Next: try it on a desktop, then package it for Windows, macOS and Linux.</p></div>
+    <div class="idea"><h3>Electron shell <span class="tag">released</span></h3><p>The desktop app around the same UI: native open dialogs, recent files, the clipboard and dropped files straight from the OS. Packaged for Windows, macOS and Linux as YmStudio v0.1.0.</p></div>
     <div class="idea"><h3>Live preview <span class="tag">next</span></h3><p>Render on save, or a second after typing stops, the way <code>ym live</code> does, with each block's errors shown on the block itself.</p></div>
     <div class="idea"><h3>Variables in context <span class="tag">built</span></h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
     <div class="idea"><h3>Tables as grids <span class="tag">built</span></h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
@@ -156,6 +156,24 @@ li{margin-bottom:6px;max-width:66ch}
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="set"><h3>Set 3 · Release</h3><span>YmStudio on GitHub, with installers for Windows, macOS and Linux</span></div>
+
+    <div class="entry"><div class="when">Dec 11<span>v0.1.0</span></div><div>
+      <p><b>The editor is now YmStudio</b>, in a public repo: <a href="https://github.com/connorferster/YmStudio">github.com/connorferster/YmStudio</a>. Installers are on the <a href="https://github.com/connorferster/YmStudio/releases">Releases page</a>, and the README has install and usage steps for each system. The license is Apache 2.0, and commits are authored as Connor Ferster with the connorferster account's email.</p>
+      <ul>
+        <li><b>Installers:</b> a Windows installer (per user, no admin rights), macOS disk images for Apple Silicon and Intel, and a Linux AppImage and <code>.deb</code>. None is signed yet, so each system asks once on first launch; the README says how to get past it.</li>
+        <li><b>Each build is tested before it's published.</b> GitHub Actions runs the tests, builds on each system, and opens the packaged app on the example document. The build counts only if the document's blocks appear. Each system publishes its own files, so a slow macOS runner doesn't hold up Windows and Linux.</li>
+        <li><b>Finding ymprint.</b> An app opened from a launcher doesn't get the shell's PATH, so YmStudio also looks in the usual install folders: uv's, pipx's and Homebrew's. It finds ymprint's Python from the <code>ym</code> script itself. <b>File → Settings</b> shows what it found and whether it works, and lets you point it elsewhere. ymprint is installed separately, with <code>uv tool install "ymprint[hc]"</code>.</li>
+        <li><b>Help → Open example document</b> copies the footbridge report to <code>Documents/YmStudio example/</code> and opens it.</li>
+      </ul>
+      <p><b>Found by the first CI builds:</b></p>
+      <ul>
+        <li>The first smoke test passed too early, on the editor's empty starting paragraph. It now waits for the document itself.</li>
+        <li>On Windows, the title bar and status showed the document's full path, because paths were split on <code>/</code> only. Fixed.</li>
+      </ul>
+      <p class="muted">This is the first time the desktop app has run. It couldn't open on the development machine (no display), so the CI smoke tests are its first launches. They confirm that a document opens; rendering and the variable inspector also need ymprint installed on the machine, which the CI runners don't have.</p>
+    </div></div>
+
     <div class="set"><h3>Set 2 · Data</h3><span>variables, tables, pasting, and the raw YAML</span></div>
 
     <div class="entry demo"><div class="when">Dec 11<span>variables</span></div><div>
