@@ -96,7 +96,7 @@ export function partialAt(text: string, caret: number): { start: number; partial
  */
 export function availableAt(report: VarReport | null, key: string, nth: number): Set<string> | undefined {
   if (!report) return undefined;
-  const runs = report.blocks.filter((b) => b.key === key);
+  const runs = report.blocks.filter((b) => b.key === key && !b.include);
   const run = runs[nth];
   if (!run) return undefined;
   // Data sources load on first use, so they are always available.

@@ -74,5 +74,9 @@ The hover shows what ymprint itself printed, not a re-implementation of Jinja in
   - The editor matches on (text, position) and tells identical lines apart by order. The same `{{ M_f }}` is undefined above the `_hc` and 18.000 kN·m below it.
 - **Block-owned text is excluded.** Each wrapped block converter pushes its key while it runs, so templates rendered inside a block are tagged with that block (`_p`, `_table` cells), even through `convert_paragraph`.
   - *Caught:* the first version tagged by caller name alone. `_p` renders through `convert_paragraph`, so its `{{ M_f }}` counted as prose and shifted every later `{{ M_f }}` by one.
-  - Matching by text also keeps prose the editor doesn't show inline (a `_textstyle` section, an included file) from shifting anything. Counting the n-th prose occurrence is only the fallback, for reports without line text.
+  - Counting the n-th prose occurrence is only the fallback, for reports without line text.
+- **`_include` partials need their own tag.** A partial's text and blocks are rendered as if they were the document's, but the editor never shows them. Anything rendered while `ymprint.includes.build_include` is on the call stack, nested partials included, is tagged `_include`, and the partial's block runs get `include: true`.
+  - *Caught by testing:* the document had "Line {{ M_f }} here." twice (values 1 and 3), and the partial had the same line (value 2). Matching by text alone gave the second line 2. The partial's `_py` also shifted the per-block availability index by one.
+- **`_textstyle` needs nothing.** It's a switch, not a container. The text after it is ordinary editor prose, and the switch renders no text.
+- **Regression check:** `examples/hover-check/` covers identical lines, `_textstyle` switches, a partial with a duplicate line, a namespaced include and a nested include. `node demos/check-hover-all.mjs <doc>` hovers every `{{ }}` and prints the tooltips; the expected values are in its README, taken from the PDF.
 - **Text typed since the last run** finds no entry. The tooltip says it hasn't been evaluated yet, and still lists the variables.

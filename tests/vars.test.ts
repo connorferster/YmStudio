@@ -140,3 +140,30 @@ describe("{{ }} results", () => {
     expect(evaluationFor(r, "M_f", site({ text: "Typed since {{ M_f }}" }))).toBeUndefined();
   });
 });
+
+describe("_include partials", () => {
+  it("leave a partial's blocks out of block matching", () => {
+    const report: VarReport = {
+      vars: [], error: null,
+      blocks: [
+        { key: "_py", available: [], defined: ["M_f"] },
+        { key: "_py", available: ["M_f", "P"], defined: [], include: true },
+        { key: "_py", available: ["M_f", "P", "Q"], defined: [] },
+      ],
+    };
+    expect([...availableAt(report, "_py", 1)!]).toContain("Q");
+    expect(availableAt(report, "_py", 2)).toBeUndefined();
+  });
+  it("leave a partial's text out of template matching", () => {
+    const line = "Line {{ M_f }} here.";
+    const report: VarReport = {
+      vars: [], blocks: [], error: null,
+      templates: { M_f: [
+        { output: "1", where: "prose", text: line, pos: 0 },
+        { output: "2", where: "_include", text: line, pos: 0 },
+        { output: "3", where: "prose", text: line, pos: 0 },
+      ] },
+    };
+    expect(evaluationFor(report, "M_f", { text: line, pos: 0, dup: 1, nth: 1 })?.output).toBe("3");
+  });
+});

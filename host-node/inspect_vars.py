@@ -80,6 +80,20 @@ def norm_expr(expr: str) -> str:
     return " ".join(expr.strip().strip("-").split())
 
 
+def inside_include() -> bool:
+    """
+    Whether ymprint is building an `_include` partial right now. A partial's
+    text and blocks aren't in the editor, so they mustn't be matched to the
+    document's own.
+    """
+    frame = sys._getframe(2)
+    while frame is not None:
+        if frame.f_code.co_name == "build_include" and frame.f_globals.get("__name__") == "ymprint.includes":
+            return True
+        frame = frame.f_back
+    return False
+
+
 def plain_text(rendered_input: str) -> str:
     """
     The text the editor shows for a line ymprint is about to render: inline
@@ -132,7 +146,7 @@ def watch_templates(evaluations: dict, running: list) -> None:
         if "{{" in text:
             # Text rendered while a block runs is that block's (a _p's content,
             # a _table cell), even when it goes through convert_paragraph.
-            where = running[-1] if running else "prose" if caller in PROSE else caller
+            where = "_include" if inside_include() else running[-1] if running else "prose" if caller in PROSE else caller
             line = plain_text(text)
             for pos, m in enumerate(TEMPLATE.finditer(text)):
                 expr = norm_expr(m.group(1))
@@ -191,6 +205,8 @@ def main() -> None:
             def wrapped(block_key, block_value, context, _convert=convert):
                 before = set(context["vars"].keys())
                 entry = {"key": block_key, "available": sorted(before)}
+                if inside_include():
+                    entry["include"] = True  # a partial's block: not one of the editor's
                 blocks.append(entry)
                 running.append(block_key)
                 try:

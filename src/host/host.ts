@@ -44,7 +44,8 @@ export interface VarInfo {
 export interface VarReport {
   vars: VarInfo[];
   /** Each block as it ran: the variables it could use, and those it created */
-  blocks: { key: string; available: string[]; defined: string[] }[];
+  /** Each block as it ran; `include` marks a block from an `_include` partial, which the editor doesn't show */
+  blocks: { key: string; available: string[]; defined: string[]; include?: boolean }[];
   /** Each `{{ }}` ymprint rendered, by normalized expression, in render order */
   templates?: Record<string, TemplateEval[]>;
   error: string | null;

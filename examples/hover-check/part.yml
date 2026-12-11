@@ -1,0 +1,5 @@
+- _py:
+    source: |
+      M_f = 2
+- Line {{ M_f }} here.
+- Partial only {{ M_f }}.

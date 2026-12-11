@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=ym.schema.json
+# Hover check: every {{ }} below has a known value in the rendered PDF. Run
+#   node demos/check-hover-all.mjs "$PWD/examples/hover-check/report.yml"
+# and compare with: one one two two | 1 2 3 | 2 3 5 (see README.md here).
+_data:
+  part: part.yml
+  outer: outer.yml
+  inner: inner.yml
+_style:
+  styles:
+    fine-print:
+      body:
+        size: 7
+        color: "#888888"
+Textstyle check:
+  - _py:
+      source: |
+        T = "one"
+  - Before the switch {{ T }}.
+  - _textstyle: fine-print
+  - Fine print {{ T }}.
+  - _py:
+      source: |
+        T = "two"
+  - Fine print {{ T }}.
+  - _textstyle: default
+  - Back to default {{ T }}.
+Include check:
+  - _py:
+      source: |
+        M_f = 1
+  - Line {{ M_f }} here.
+  - _include:
+      path: part
+  - Right after the include {{ M_f }}.
+  - _py:
+      source: |
+        M_f = 3
+  - Line {{ M_f }} here.
+Namespaced and nested:
+  - _include:
+      path: part
+      namespace: b1
+  - Namespaced {{ b1.M_f }} and outside {{ M_f }}.
+  - _include:
+      path: outer
+  - Line {{ M_f }} here.

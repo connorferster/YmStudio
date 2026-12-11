@@ -289,7 +289,7 @@ export function App({ host }: { host: Host }) {
             const avail = availableAt(report, key, nth);
             if (avail) {
               before.set(b.id, avail);
-              const run = report.blocks.filter((r) => r.key === key)[nth];
+              const run = report.blocks.filter((r) => r.key === key && !r.include)[nth];
               after.set(b.id, new Set([...avail, ...(run?.defined ?? [])]));
             }
           }

@@ -84,6 +84,13 @@ function siteOf(target: Element, start: number, expr: string): TemplateSite {
   return { text: own, pos, dup, nth };
 }
 
+/** Where a path's top-level name came from: " · from _hc", or nothing when it isn't known. */
+function sourceLabel(path: string): string {
+  const root = getEnv().vars?.vars.find((v) => v.name === path.split(/[.[]/)[0]);
+  const src = root?.source;
+  return src && src !== "runtime" ? ` · from ${src}` : "";
+}
+
 export function VarHover({ container, namesAt }: { container: RefObject<HTMLElement | null>; namesAt: (blockId: string | null) => Set<string> | null }) {
   const [shown, setShown] = useState<Shown | null>(null);
 
@@ -167,7 +174,7 @@ export function VarHover({ container, namesAt }: { container: RefObject<HTMLElem
         </div>
       )}
       {bare && result && !result.undefined && !result.error && items[0].info && (
-        <div className="vh-meta">{items[0].info.type}{items[0].info.source && items[0].info.source !== "_vars" ? ` · from ${items[0].info.source}` : " · from _vars"}</div>
+        <div className="vh-meta">{items[0].info.type}{sourceLabel(items[0].path)}</div>
       )}
     </div>
   );
