@@ -35,3 +35,12 @@ export YM_PYTHON="uv run --project ../ymprint python"   # PyMuPDF, for page prev
 YM_DOC=examples/demo/report.yml npm run dev               # http://127.0.0.1:5173
 npm test
 ```
+
+## Desktop app
+
+```bash
+npm run electron -- examples/demo/report.yml
+```
+
+The window's File menu opens documents (Ctrl O) and remembers recent ones. Images and the
+PDF are served to the page over a `ymasset://` scheme rather than `file://`.

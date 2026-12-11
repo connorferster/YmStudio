@@ -4,53 +4,157 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ymprint editor progress</title>
-<meta name="claude:search" content="A progress log for an exploratory desktop editor that authors ymprint YAML documents with a block editor, where slash commands map to ymprint blocks. Shows the plan, the current step and demos as they land. A development journal or project status page.">
+<meta name="claude:search" content="A progress log for an exploratory desktop editor that authors ymprint YAML documents with the BlockNote block editor. Slash commands come from ymprint's JSON Schema, pasted images are saved beside the document, and the PDF renders beside the editor. Includes demo videos, design notes and next steps. A development journal or project status page.">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a lab notebook for an exploration
-   IDEA a project log: plan, then dated entries with demos
-   PICTURE the pipeline from editor to YAML to PDF, drawn as stations
+/* VOICE work: a lab notebook for an exploration, read by its owner
+   IDEA a project log: status first, demos as the picture, dated entries below
+   PICTURE the three recorded clips of the real app, large, in a green band
    COLOUR white, ink #0b0b10, signal green #00a862, mist #eafaf2
    TYPE Space Grotesk 600 + Inter
-   LAYOUT title and status across the top, pipeline band, then log entries */
-:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f1ec);--mute:light-dark(#555a60,#9fb2a8);--line:light-dark(#dfe3e1,#1f3329);--green:#00a862;--band:light-dark(#00a862,#0b2a1c);--mist:light-dark(#eafaf2,#0e2117)}
+   LAYOUT title and status figures across the top, clip band, then notes in two columns; stacked on phone */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f1ec);--mute:light-dark(#555a60,#9fb2a8);--line:light-dark(#dfe3e1,#1f3329);--green:#00a862;--band:light-dark(#00a862,#0b2a1c);--mist:light-dark(#eafaf2,#0e2117);--code:light-dark(#f4f6f5,#0e1d16)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
-h1{font-size:clamp(30px,4.4vw,46px)}
-h2{font-size:24px;margin-bottom:10px}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,46px);max-width:20ch}
+h2{font-size:26px;margin-bottom:12px}
+h3{font-size:18px;margin-bottom:6px}
+p{max-width:68ch;margin:0 0 12px}
+code{font:14px "JetBrains Mono",ui-monospace,monospace;background:var(--code);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+a{color:inherit}
 .band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
-p{max-width:68ch;margin:0 0 12px}
+.top .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px;align-items:end}
+.lede{font-size:17px;margin-top:14px}
+.status{display:inline-block;background:var(--mist);color:light-dark(#006b3e,#7fe0b0);padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));border-top:2px solid var(--ink)}
+.facts div{padding:10px 12px 4px 0}
+.facts b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.facts span{font-size:13px;color:var(--mute)}
 .hero{background:var(--band);color:#fff}
-.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:8px}
-.flow div{background:rgba(255,255,255,.12);border-radius:8px;padding:14px 16px}
-.flow b{display:block;font:600 18px "Space Grotesk",sans-serif}
-.flow span{font-size:14px;opacity:.9}
-.status{display:inline-block;margin-top:14px;background:var(--mist);color:light-dark(#006b3e,#7fe0b0);padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px}
-@media(max-width:700px){.flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.clips{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+.clip{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr);gap:16px 28px;align-items:start}
+.clip video{width:100%;border-radius:8px;background:#000;display:block;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.clip h3{font-size:22px;margin-bottom:8px}
+.clip p{font-size:15px;opacity:.95}
+.clip code{background:rgba(0,0,0,.22);color:#fff}
+.step{display:inline-block;font:600 13px Inter,sans-serif;background:rgba(255,255,255,.18);padding:2px 9px;border-radius:999px;margin-bottom:10px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px 56px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:14px;color:var(--mute)}
+ul{padding-left:1.2em;margin:0 0 12px}
+li{margin-bottom:6px;max-width:66ch}
+.log{border-top:1px solid var(--line)}
+.entry{display:grid;grid-template-columns:9em minmax(0,1fr);gap:12px 24px;padding:18px 0;border-bottom:1px solid var(--line)}
+.when{font-weight:600;white-space:nowrap}
+.when span{display:block;font-weight:400;color:var(--mute);font-size:14px}
+.muted{color:var(--mute);font-size:14px}
+.ideas{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:14px}
+.idea{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.idea p{font-size:15px;margin:0}
+.tag{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--mist);color:light-dark(#006b3e,#7fe0b0);margin-left:6px;vertical-align:2px}
+@media(max-width:800px){.clip,.top .wrap,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.entry{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.clip video{animation:none}}
 </style>
 </head>
 <body>
-<section class="band"><div class="wrap">
-  <h1>A block editor that writes ymprint YAML</h1>
-  <p style="margin-top:12px">An exploration: a local desktop app built on BlockNote where every slash command is a ymprint block, the menu comes from ymprint's generated YAML schema, the YAML file is the save format, and pasting an image saves it to <code>_graphics/</code> and inserts an <code>_img</code> block.</p>
-  <span class="status">Just started: reading ymprint and BlockNote</span>
-</div></section>
-<section class="band hero"><div class="wrap">
-  <h2>The pipeline</h2>
-  <div class="flow">
-    <div><b>Schema</b><span>ymprint's generated YAML schema lists the blocks</span></div>
-    <div><b>Editor</b><span>BlockNote, a slash command per block</span></div>
-    <div><b>YAML</b><span>the save file, readable and diffable</span></div>
-    <div><b>PDF</b><span>ymprint renders it as today</span></div>
+
+<section class="band top"><div class="wrap">
+  <div>
+    <span class="status">Milestone 1: the full loop works</span>
+    <h1 style="margin-top:14px">A block editor that writes ymprint YAML</h1>
+    <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
+  </div>
+  <div class="facts">
+    <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
+    <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
+    <div><b>25 / 25</b><span>tests, incl. every ymprint example</span></div>
   </div>
 </div></section>
-<section class="band"><div class="wrap">
-  <h2>Log</h2>
-  <p>Entries and demos will appear here as the work progresses.</p>
+
+<section class="band hero"><div class="wrap clips">
+  <div class="clip">
+    <video src="media/slash.webm" poster="media/slash.png" autoplay muted loop playsinline controls></video>
+    <div><span class="step">1 · Slash commands</span><h3>Type / and pick a block</h3>
+      <p>The menu has headings and lists, then every block in the document's schema: the built-ins, plugins such as <code>_hc</code>, and a custom app's own blocks, with no list in the editor's code. Each block opens as a form built from its schema; the YAML on the right updates as you type.</p></div>
+  </div>
+  <div class="clip">
+    <video src="media/paste.webm" poster="media/paste.png" autoplay muted loop playsinline controls></video>
+    <div><span class="step">2 · Paste an image</span><h3>Ctrl V saves it beside the document</h3>
+      <p>The image on the clipboard is written to <code>_graphics/report-01.png</code> and an <code>_img</code> block pointing at it goes in after the list, with a preview. Caption and width are fields from the schema. Dropping an image file works the same way and keeps its file name.</p></div>
+  </div>
+  <div class="clip">
+    <video src="media/render.webm" poster="media/render.png" autoplay muted loop playsinline controls></video>
+    <div><span class="step">3 · Render</span><h3>Ctrl ↵ runs ym convert</h3>
+      <p>The editor saves the YAML, runs <code>ym convert</code> and shows the pages, so the sketch, the caption, the handcalcs block and the tip all appear as the PDF has them.</p></div>
+  </div>
 </div></section>
+
+<section class="band"><div class="wrap two">
+  <div>
+    <h2>How the editor maps onto YAML</h2>
+    <p>The editor shows a document flat, like a word processor. Saving rebuilds the nesting from the heading levels.</p>
+    <div class="scroll"><table>
+      <thead><tr><th>In the YAML</th><th>In the editor</th></tr></thead>
+      <tbody>
+        <tr><td>A key that isn't a block</td><td>A heading; nesting depth is its level</td></tr>
+        <tr><td>A string</td><td>A paragraph; <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code> and links become styling</td></tr>
+        <tr><td><code>_ul</code>, <code>_ol</code></td><td>Bullet and numbered lists, nested lists included</td></tr>
+        <tr><td><code>_img</code>, <code>_hc</code>, <code>_info</code>, …</td><td>A block card with a form generated from the schema</td></tr>
+        <tr><td><code>_doc</code>, <code>_vars</code>, <code>_style</code>…</td><td>The front matter tab, kept as YAML</td></tr>
+        <tr><td>Anything else (<code>_include</code>, unknown keys)</td><td>A raw YAML card, so nothing is lost</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+  <div>
+    <h2>What I learned</h2>
+    <ul>
+      <li><b>ymprint was already ready for this.</b> The editor-schema work in ymprint 0.18 (<code>ym schema</code>, the <code>yaml-language-server</code> line) gives every block's fields, types, enums, defaults and descriptions. The editor reads the schema the document's own line names, so it follows the project's installed plugins.</li>
+      <li><b>Round trips are checked:</b> every document in ymprint's <code>Examples/</code> opens and saves, and saving the result again changes nothing.</li>
+      <li><b>The first save normalises the file.</b> Comments other than the schema line, and the choice between <code>&gt;</code> and plain strings, aren't kept. Code keeps its line breaks (<code>|</code>). Keeping comments is possible with the YAML library's document API; see next steps.</li>
+      <li><b>One bug found by the demos:</b> fields inside a block swallowed Ctrl S. Fixed: app shortcuts pass through.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Possibilities</h2>
+  <p>What a schema-aware editor makes possible beyond what a text editor can do, roughly in the order I'd try them.</p>
+  <div class="ideas">
+    <div class="idea"><h3>Electron shell <span class="tag">next</span></h3><p>The desktop app around the same UI: native open and save dialogs, a recent-files list, the clipboard and dropped files straight from the OS, and the PDF in Chromium's own viewer.</p></div>
+    <div class="idea"><h3>Live preview <span class="tag">next</span></h3><p>Render on save, or a second after typing stops, the way <code>ym live</code> does, with each block's errors shown on the block itself.</p></div>
+    <div class="idea"><h3>Variables in context</h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
+    <div class="idea"><h3>Tables as grids</h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
+    <div class="idea"><h3>Paste anything</h3><p>Paste a table from Excel as <code>_table</code>, Python as <code>_py</code>, a calc as <code>_hc</code>, a URL to an image as a downloaded <code>_img</code>.</p></div>
+    <div class="idea"><h3>Keep comments</h3><p>Edit the parsed YAML document in place rather than regenerating it, so comments and styling survive.</p></div>
+    <div class="idea"><h3>Project aware</h3><p>Open a ymproj project: its documents in a sidebar, <code>ymproj add</code> from the app, <code>ym build</code> with progress.</p></div>
+    <div class="idea"><h3>Click to source</h3><p>Click on a PDF page to jump to the block that made it, and back.</p></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Log</h2>
+  <div class="log">
+    <div class="entry"><div class="when">Dec 11<span>milestone 1</span></div><div>
+      <p>The repo is <code>~/ymprint-editor</code>: Vite, React, BlockNote 0.57, Electron 45 and the <code>yaml</code> library, on Node 26 LTS.</p>
+      <ul>
+        <li><b>Core</b> (<code>src/core/</code>, no UI): schema reader, YAML ↔ blocks, inline Markdown ↔ styled text.</li>
+        <li><b>UI:</b> one custom BlockNote block for every ymprint block, with forms from the schema; BlockNote cut down to what ymprint can express (no tables, media, colours or underline).</li>
+        <li><b>Host interface:</b> files, schema, images and rendering. A small local server implements it now, so the real app runs in Chromium for these recordings; Electron's main process will use the same Node code.</li>
+        <li><b>Demos:</b> Playwright scripts in <code>demos/</code> record the clips above from the real app, with the real clipboard and <code>ym convert</code>.</li>
+      </ul>
+      <p class="muted">Set-up notes: Node lives in <code>~/.local/node</code>. Headless Chromium needed eight X and ATK libraries that aren't installed, so I unpacked them from Ubuntu's archive into <code>~/.local/chromium-libs</code> (checksums verified), with no system changes.</p>
+    </div></div>
+    <div class="entry"><div class="when">Dec 11<span>start</span></div><div><p>Read ymprint's schema generator and the BlockNote API, and planned the mapping above.</p></div></div>
+  </div>
+</div></section>
+
 </body>
 </html>

@@ -178,6 +178,15 @@ export function App({ host }: { host: Host }) {
   );
 
   useEffect(() => {
+    window.ymBridge?.onMenu(async (action) => {
+      if (action === "open") {
+        const p = await host.pickDocument();
+        if (p) load(p);
+      }
+    });
+  }, [host, load]);
+
+  useEffect(() => {
     setEnv({ host });
     host.initialDocument().then((p) => (p ? load(p) : setStatus("Open a document to start"))).catch((e) => setStatus(String(e.message)));
   }, [host, load]);

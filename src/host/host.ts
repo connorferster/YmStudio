@@ -24,8 +24,3 @@ export interface Host {
   renderPdf(docPath: string): Promise<RenderResult>;
 }
 
-declare global {
-  interface Window {
-    ymHost?: Host;
-  }
-}

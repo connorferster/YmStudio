@@ -4,4 +4,3 @@ dist-electron/
 demos/out/
 test-results/
 *.pdf
-!examples/**/*.pdf
