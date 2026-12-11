@@ -170,7 +170,7 @@ li{margin-bottom:6px;max-width:66ch}
       <ul>
         <li>The first smoke test passed too early, on the editor's empty starting paragraph. It now waits for the document itself.</li>
         <li>On Windows, the title bar and status showed the document's full path, because paths were split on <code>/</code> only. Fixed in v0.1.1.</li>
-        <li>On macOS, the smoke test launched the Intel build on an Apple Silicon runner. Under Rosetta translation it didn't start within the time limit. The test now launches the build for the runner's own chip, so v0.1.0 has Windows and Linux only. v0.1.1 adds macOS, if a macOS runner is available.</li>
+        <li>On macOS, the smoke test launched the Intel build on an Apple Silicon runner. Under Rosetta translation it didn't start within the time limit. The test now launches the build for the runner's own chip, so v0.1.0 has Windows and Linux only. v0.1.1 has all three: Windows, macOS (Apple Silicon and Intel) and Linux.</li>
         <li>The first v0.1.1 build named its files <code>0.1.0</code>, because the version came from <code>package.json</code>, not the tag. The workflow now takes the version from the tag.</li>
       </ul>
       <p class="muted">This is the first time the desktop app has run. It couldn't open on the development machine (no display), so the CI smoke tests are its first launches. They confirm that a document opens; rendering and the variable inspector also need ymprint installed on the machine, which the CI runners don't have.</p>
