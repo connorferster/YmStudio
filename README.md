@@ -28,7 +28,7 @@ YmStudio renders with ymprint, which is installed separately. With [uv](https://
 uv tool install "ymprint[hc]" --with forallpeople
 ```
 
-This installs `ym`, the `_hc` block (handcalcs) and forallpeople, which the example document uses. Check it with `ym --version`. If ymprint is already installed some other way (pip, a virtual environment, a project checkout), that works too; see [Settings](#settings).
+This installs `ym`, the `_hc` block (handcalcs) and forallpeople, which the example document uses. Check it with `ym --help`. If ymprint is already installed some other way (pip, a virtual environment, a project checkout), that works too; see [Settings](#settings).
 
 ### 2. Install YmStudio
 

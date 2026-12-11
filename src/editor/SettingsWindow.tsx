@@ -50,7 +50,7 @@ export function SettingsWindow() {
         <div className={d.version ? "detected ok" : "detected bad"}>
           <div><b>ym:</b> <code>{d.ym}</code></div>
           <div><b>Python:</b> <code>{d.python}</code></div>
-          <div>{d.version ? <>Working: <code>{d.version}</code></> : <>Not working: {d.error} Install ymprint with <code>uv tool install "ymprint[hc]"</code>.</>}</div>
+          <div>{d.version ? <>Working: <code>{d.version}</code></> : <>Not working. {d.error}{/not found/.test(d.error ?? "") && <> Install ymprint with <code>uv tool install "ymprint[hc]"</code>.</>}</>}</div>
         </div>
       )}
     </div>

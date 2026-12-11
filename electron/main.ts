@@ -45,20 +45,46 @@ function writeSettings(s: fsHost.ToolSettings) {
   fsHost.configureTools(s);
 }
 
-/** What the app would run, and whether it works: shown in the Settings window. */
-function detect(): Promise<{ ym: string; python: string; version: string | null; error: string | null }> {
+/**
+ * The line of a failed command's output worth showing: "not found" for a
+ * missing program, else the last line with words in it, without the borders
+ * of rich/typer error panels or Python traceback noise.
+ */
+export function failure(err: any, stderr: string): string {
+  if (err?.code === "ENOENT") return "not found.";
+  if (err?.killed) return "it took too long to answer.";
+  const lines = stderr.split("\n").map((l) => l.replace(/[\u2500-\u257f]/g, "").trim()).filter((l) => /\w/.test(l));
+  return lines.pop() ?? String(err?.message ?? err);
+}
+
+/** Run a command and collect its result, for the Settings window's check. */
+function run(cmd: string[], args: string[]): Promise<{ ok: boolean; out: string; error: string }> {
+  return new Promise((done) =>
+    execFile(cmd[0], [...cmd.slice(1), ...args], { timeout: 60_000 }, (err, stdout, stderr) =>
+      done({ ok: !err, out: String(stdout).trim(), error: err ? failure(err, String(stderr)) : "" }),
+    ),
+  );
+}
+
+/**
+ * What the app would run, and whether it works: shown in the Settings window.
+ * ym is checked with --help (it has no --version), and the Python by importing
+ * ymprint, which is what the variable inspector needs; that also gives the version.
+ */
+async function detect(): Promise<{ ym: string; python: string; version: string | null; error: string | null }> {
   const ym = fsHost.ymCommand();
   const python = fsHost.pythonCommand();
-  return new Promise((done) => {
-    execFile(ym[0], [...ym.slice(1), "--version"], { timeout: 30_000 }, (err, stdout, stderr) => {
-      done({
-        ym: ym.join(" "),
-        python: python.join(" "),
-        version: err ? null : (stdout || stderr).trim(),
-        error: err ? ((err as any).code === "ENOENT" ? "Not found." : String(stderr || err.message).trim().split("\n").pop()!) : null,
-      });
-    });
-  });
+  const [y, p] = await Promise.all([
+    run(ym, ["--help"]),
+    run(python, ["-c", "import importlib.metadata as m, ymprint; print(m.version('ymprint'))"]),
+  ]);
+  const errors = [!y.ok && `ym didn't run: ${y.error}`, !p.ok && `The Python can't import ymprint: ${p.error}`].filter(Boolean);
+  return {
+    ym: ym.join(" "),
+    python: python.join(" "),
+    version: errors.length ? null : `ymprint ${p.out.split("\n").pop()}`,
+    error: errors.length ? errors.join(" ") : null,
+  };
 }
 
 const smoke = process.argv.includes("--smoke");
