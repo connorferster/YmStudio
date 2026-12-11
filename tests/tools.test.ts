@@ -55,6 +55,21 @@ describe.skipIf(process.platform === "win32")("finding ymprint", () => {
     process.env.YM_CMD = "custom ym";
     expect(ymCommand()).toEqual(["custom", "ym"]);
   });
+  it("finds an application named in settings (des) and the Python it runs on", () => {
+    const t = setup();
+    // des lives in its own tool environment, not ymprint's.
+    const appVenv = join(t.root, "aspect-ymp", "bin");
+    mkdirSync(appVenv, { recursive: true });
+    const appPy = join(appVenv, "python");
+    writeFileSync(appPy, "");
+    const des = join(t.bin, "des");
+    writeFileSync(des, `#!${appPy}\nimport sys\n`);
+    chmodSync(des, 0o755);
+    process.env.PATH = t.bin;
+    configureTools({ ymCommand: "des" });
+    expect(ymCommand()).toEqual([des]);
+    expect(pythonCommand()).toEqual([appPy]);
+  });
 });
 
 describe("the Python inside a Windows launcher exe", () => {

@@ -66,10 +66,19 @@ function argv(command: string): string[] {
   return c.split(/\s+/).filter(Boolean).map((w) => w.replace(/^~(?=[/\\]|$)/, homedir()));
 }
 
+/**
+ * A bare command name (`des`, an application built on ymprint) as the full path
+ * of its executable, found like `ym` is: its Python is read from that file.
+ */
+function resolved(cmd: string[]): string[] {
+  if (cmd.length !== 1 || /[\\/]/.test(cmd[0]) || existsSync(cmd[0])) return cmd;
+  return [which(cmd[0]) ?? cmd[0]];
+}
+
 /** The command that runs ymprint, e.g. ["/home/me/.local/bin/ym"] or ["uv", "run", "--project", "…", "ym"]. */
 export function ymCommand(): string[] {
-  if (process.env.YM_CMD) return argv(process.env.YM_CMD);
-  if (settings.ymCommand?.trim()) return argv(settings.ymCommand);
+  if (process.env.YM_CMD) return resolved(argv(process.env.YM_CMD));
+  if (settings.ymCommand?.trim()) return resolved(argv(settings.ymCommand));
   const found = which("ym");
   return found ? [found] : ["ym"];
 }

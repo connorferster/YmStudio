@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter } from "node:path";
-import { pythonCommand, pythonsInLauncher, ymCommand } from "../host-node/tools";
+import { configureTools, pythonCommand, pythonsInLauncher, ymCommand } from "../host-node/tools";
 
 delete process.env.YM_CMD;
 delete process.env.YM_PYTHON;
@@ -34,3 +34,11 @@ if (!/[\\/]/.test(ym[0])) fail("ym wasn't found in the usual install folders");
 if (!/[\\/]/.test(py[0])) fail("its Python wasn't found");
 const out = execFileSync(py[0], [...py.slice(1), "-c", "import importlib.metadata as m, ymprint; print(m.version('ymprint'))"], { encoding: "utf8" });
 console.log("ymprint", out.trim(), "imports: OK");
+
+// The command named in Settings as a bare word (`ym` here; `des` for an application):
+// found like the default, and its Python read from it.
+configureTools({ ymCommand: "ym" });
+const named = ymCommand();
+const namedPy = pythonCommand();
+console.log("Settings `ym`:", named.join(" "), "| Python:", namedPy.join(" "));
+if (named[0] !== ym[0] || namedPy[0] !== py[0]) fail("a command named in Settings wasn't found like the default");
