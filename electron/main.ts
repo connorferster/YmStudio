@@ -131,20 +131,24 @@ function runSmoke(win: BrowserWindow) {
     if (level === "error" || level === 3) console.error(`renderer: ${e.message ?? e.params?.message}`);
   });
   win.webContents.once("did-finish-load", async () => {
+    // The document is open when its block cards show and the status has moved
+    // past "Opening…" (to the schema's block count, or an error to report).
+    let state: any = {};
     for (let i = 0; i < 120; i++) {
-      const state = await win.webContents.executeJavaScript(
+      state = await win.webContents.executeJavaScript(
         `({ bridge: !!window.ymBridge, blocks: document.querySelectorAll(".bn-block-content").length,
-            cards: document.querySelectorAll(".ym-card").length, status: document.querySelector(".status")?.textContent ?? "" })`,
+            cards: document.querySelectorAll(".ym-card").length, status: document.querySelector(".status")?.textContent ?? "",
+            name: document.querySelector(".doc .name")?.textContent ?? "" })`,
       );
-      if (state.blocks > 0) {
-        clearTimeout(timer);
-        console.log(`SMOKE OK: ${state.blocks} blocks, ${state.cards} block cards; status "${state.status}"`);
-        app.exit(state.bridge ? 0 : 1);
-        return;
-      }
+      if (state.status && state.status !== "Opening…") break;
       await new Promise((r) => setTimeout(r, 500));
     }
-    fail("the editor never showed the document");
+    clearTimeout(timer);
+    const summary = `${state.name}: ${state.blocks} blocks, ${state.cards} block cards; status "${state.status}"`;
+    if (state.bridge && state.cards > 0 && /blocks from/.test(state.status)) {
+      console.log(`SMOKE OK: ${summary}`);
+      app.exit(0);
+    } else fail(`the document didn't open: ${summary}`);
   });
 }
 
