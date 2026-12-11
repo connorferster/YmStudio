@@ -211,6 +211,10 @@ function runSmoke(win: BrowserWindow) {
     const summary = `${state.name}: ${state.blocks} blocks, ${state.cards} block cards; status "${state.status}"`;
     if (state.bridge && state.cards > 0 && /blocks from/.test(state.status)) {
       console.error(`Smoke test: ${summary}`); // into the log, which smoke.mjs checks
+      // What the Settings window would say about ym and its Python.
+      const tools = JSON.stringify(await detect());
+      console.error(`Smoke tools: ${tools}`);
+      console.log(`SMOKE TOOLS: ${tools}`);
       console.log(`SMOKE OK: ${summary}`);
       console.log(`SMOKE LOG: ${logFile()}`);
       app.exit(0);

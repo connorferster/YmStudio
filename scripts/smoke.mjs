@@ -2,12 +2,18 @@
  * Launches the packaged app (release/*-unpacked or the .app) on the example
  * document with --smoke: it must open the window, load the editor and show the
  * document's blocks, then quit with 0. On Linux run it under xvfb-run.
+ * On Windows the portable exe is launched too, and checked through its log.
+ *
+ * With YM_EXPECT_TOOLS=1 (CI, after `uv tool install ymprint`) the app's own
+ * Settings check must also find ym and a Python that imports ymprint.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const release = resolve("release");
+const expectTools = process.env.YM_EXPECT_TOOLS === "1";
 const candidates = {
   linux: [join(release, "linux-unpacked", "ymstudio")],
   win32: [join(release, "win-unpacked", "YmStudio.exe")],
@@ -23,6 +29,7 @@ if (!exe) {
   process.exit(1);
 }
 // Windows ships an installer and a portable exe: both must have been built.
+let portable = null;
 if (process.platform === "win32") {
   const files = readdirSync(release);
   for (const want of [/-win-x64\.exe$/, /-win-x64-portable\.exe$/]) {
@@ -31,26 +38,66 @@ if (process.platform === "win32") {
       process.exit(1);
     }
   }
+  portable = join(release, files.find((f) => /-win-x64-portable\.exe$/.test(f)));
 }
 const doc = resolve("examples/demo/report.yml");
 const args = ["--smoke", doc, ...(process.platform === "linux" ? ["--no-sandbox"] : [])];
-console.log("Launching", exe, args.join(" "));
-const child = spawn(exe, args, { stdio: ["ignore", "pipe", "pipe"] });
-let out = "";
-child.stdout.on("data", (d) => { out += d; process.stdout.write(d); });
-child.stderr.on("data", (d) => process.stderr.write(d));
-const timer = setTimeout(() => { console.error("Smoke test timed out"); child.kill(); process.exit(1); }, 150_000);
-child.on("exit", (code) => {
-  clearTimeout(timer);
-  let ok = code === 0 && out.includes("SMOKE OK");
-  // The log file: a header naming the app, and the smoke test's own line, timestamped.
-  const logPath = out.match(/SMOKE LOG: (.+)/)?.[1]?.trim();
-  if (ok) {
-    const log = logPath && existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
-    const logOk = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}  YmStudio /.test(log) && /\.\d{3}  Smoke test: /.test(log);
-    console.log(logOk ? `Log file OK: ${logPath}` : `Log file missing or incomplete: ${logPath}\n${log}`);
-    ok = logOk;
+const logsDir = {
+  win32: join(process.env.APPDATA ?? join(homedir(), "AppData", "Roaming"), "YmStudio", "logs"),
+  darwin: join(homedir(), "Library", "Logs", "YmStudio"),
+  linux: join(process.env.XDG_CONFIG_HOME ?? join(homedir(), ".config"), "YmStudio", "logs"),
+}[process.platform];
+
+const newestLog = (after) => {
+  if (!existsSync(logsDir)) return null;
+  const logs = readdirSync(logsDir).map((f) => join(logsDir, f)).filter((f) => statSync(f).mtimeMs >= after);
+  return logs.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0] ?? null;
+};
+
+/** Checks a run's log: the header, the smoke line, and (if expected) the tools. */
+function checkLog(logPath) {
+  const log = logPath && existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
+  const problems = [];
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}  YmStudio /.test(log)) problems.push("no timestamped YmStudio header");
+  if (!/\.\d{3}  Smoke test: /.test(log)) problems.push("no smoke test line");
+  const tools = /Smoke tools: (\{.*\})/.exec(log)?.[1];
+  if (tools) console.log("Settings check:", tools);
+  if (expectTools) {
+    const t = tools ? JSON.parse(tools) : null;
+    if (!t?.version) problems.push(`ymprint wasn't found: ${t?.error ?? "no tools line"} (ym: ${t?.ym}, Python: ${t?.python})`);
   }
-  console.log(ok ? "Smoke test passed" : `Smoke test failed (exit ${code})`);
-  process.exit(ok ? 0 : 1);
-});
+  if (problems.length) console.log(`Log ${logPath}: ${problems.join("; ")}\n${log}`);
+  else console.log(`Log file OK: ${logPath}`);
+  return !problems.length;
+}
+
+function launch(path, { viaLog }) {
+  return new Promise((done) => {
+    const started = Date.now() - 1000;
+    console.log("Launching", path, args.join(" "));
+    const child = spawn(path, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    child.stdout.on("data", (d) => { out += d; process.stdout.write(d); });
+    child.stderr.on("data", (d) => process.stderr.write(d));
+    const timer = setTimeout(() => { console.error("Smoke test timed out"); child.kill(); done(false); }, 180_000);
+    child.on("exit", async (code) => {
+      clearTimeout(timer);
+      // The portable exe unpacks and starts the app itself: its output isn't ours, its log is.
+      // It may return before that app is done, so wait for the log's last lines.
+      if (viaLog) {
+        for (let i = 0; i < 240; i++) {
+          const l = newestLog(started);
+          if (l && /Smoke tools: /.test(readFileSync(l, "utf8"))) break;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      const ok = viaLog ? checkLog(newestLog(started)) : code === 0 && out.includes("SMOKE OK") && checkLog(out.match(/SMOKE LOG: (.+)/)?.[1]?.trim());
+      console.log(ok ? `Smoke test passed: ${path}` : `Smoke test failed (exit ${code}): ${path}`);
+      done(ok);
+    });
+  });
+}
+
+let ok = await launch(exe, { viaLog: false });
+if (portable) ok = (await launch(portable, { viaLog: true })) && ok;
+process.exit(ok ? 0 : 1);
