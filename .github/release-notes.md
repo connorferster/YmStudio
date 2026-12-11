@@ -10,7 +10,7 @@ uv tool install "ymprint[hc]" --with forallpeople
 
 | System | File |
 |---|---|
-| Windows 10/11 | `YmStudio-…-win-x64.exe` |
+| Windows 10/11 | `YmStudio-…-win-x64.exe` (installer, no admin needed) or `YmStudio-…-win-x64-portable.exe` (runs without installing) |
 | macOS, Apple Silicon (M1 and later) | `YmStudio-…-mac-arm64.dmg` |
 | macOS, Intel | `YmStudio-…-mac-x64.dmg` |
 | Linux | `YmStudio-…-linux-x86_64.AppImage`, or the `.deb` for Debian and Ubuntu |

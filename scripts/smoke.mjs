@@ -4,7 +4,7 @@
  * document's blocks, then quit with 0. On Linux run it under xvfb-run.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const release = resolve("release");
@@ -21,6 +21,16 @@ const exe = candidates.find((p) => existsSync(p));
 if (!exe) {
   console.error("No packaged app found in", release, "tried:", candidates);
   process.exit(1);
+}
+// Windows ships an installer and a portable exe: both must have been built.
+if (process.platform === "win32") {
+  const files = readdirSync(release);
+  for (const want of [/-win-x64\.exe$/, /-win-x64-portable\.exe$/]) {
+    if (!files.some((f) => want.test(f))) {
+      console.error("Missing", want, "in", files);
+      process.exit(1);
+    }
+  }
 }
 const doc = resolve("examples/demo/report.yml");
 const args = ["--smoke", doc, ...(process.platform === "linux" ? ["--no-sandbox"] : [])];

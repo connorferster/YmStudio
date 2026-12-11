@@ -39,6 +39,7 @@ The builds aren't signed yet, so each system asks once before the first launch:
 | System | File | First launch |
 |---|---|---|
 | **Windows** 10/11 | `YmStudio-<version>-win-x64.exe` | SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. The installer is per user and needs no admin rights. |
+| **Windows**, no install | `YmStudio-<version>-win-x64-portable.exe` | Runs straight from wherever you put it; nothing is installed. It starts more slowly, as it unpacks itself each launch. Settings and logs still go in `%APPDATA%\YmStudio`. |
 | **macOS**, Apple Silicon | `YmStudio-<version>-mac-arm64.dmg` | Drag YmStudio to Applications. If macOS says the app "is damaged" or "can't be opened", run `xattr -cr /Applications/YmStudio.app` in Terminal, then open it again. |
 | **macOS**, Intel | `YmStudio-<version>-mac-x64.dmg` | As above. |
 | **Linux** (any distribution) | `YmStudio-<version>-linux-x86_64.AppImage` | `chmod +x YmStudio-*.AppImage`, then run it. On Ubuntu 24.04 and later, if it exits at once, run it with `--no-sandbox`. |
