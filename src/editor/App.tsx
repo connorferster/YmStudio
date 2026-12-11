@@ -22,6 +22,8 @@ import { Inspector } from "./vars/Inspector";
 import { VarsEditor } from "./vars/VarsEditor";
 import { classifyPaste, type PasteChoice } from "../core/paste";
 import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
+import { blockDiff, yamlProblems, type Problem } from "../core/sync";
+import { YamlPane } from "./yaml/YamlPane";
 import type { VarsMessage } from "./vars/VarsWindow";
 import { ymBlock } from "./YmBlock";
 
@@ -395,6 +397,69 @@ export function App({ host }: { host: Host }) {
     [editor, atCursor],
   );
 
+  // --- raw YAML, back to the blocks ------------------------------------------------
+  const [problems, setProblems] = useState<Problem[]>([]);
+  const [yamlNote, setYamlNote] = useState<string | null>(null);
+  const yamlTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = (ids: string[]) =>
+    requestAnimationFrame(() => ids.forEach((id) => {
+      const el = document.querySelector(`.page [data-id="${id}"]`);
+      if (!el) return;
+      el.classList.remove("flash");
+      void (el as HTMLElement).offsetWidth; // restart the animation
+      el.classList.add("flash");
+    }));
+  const applyYaml = (text: string) => {
+    const si = getEnv().schema;
+    if (!si || !doc) return;
+    const found = yamlProblems(text);
+    setProblems(found);
+    if (found.length) {
+      setYamlNote(`Line ${found[0].line}: ${found[0].message}. The blocks keep the last YAML that parsed.`);
+      return;
+    }
+    let parsed: EditorDoc;
+    try {
+      parsed = parseYmDocument(text, si);
+    } catch (e: any) {
+      setYamlNote(String(e.message).split("\n")[0]);
+      return;
+    }
+    setYamlNote(null);
+    if (parsed.front !== doc.front || parsed.preamble !== doc.preamble) {
+      setDoc({ preamble: parsed.preamble, front: parsed.front });
+    }
+    const next = parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] } as EditorBlock];
+    const patch = blockDiff(fromEditor(editor.document), next);
+    if (!patch) return;
+    const ids = editor.document.map((b) => b.id);
+    const insert = toEditor(patch.insert);
+    let made: string[] = [];
+    if (patch.remove) {
+      made = editor.replaceBlocks(ids.slice(patch.start, patch.start + patch.remove), insert as any).insertedBlocks.map((b) => b.id);
+    } else if (insert.length) {
+      made = (patch.start < ids.length
+        ? editor.insertBlocks(insert as any, ids[patch.start], "before")
+        : editor.insertBlocks(insert as any, ids[ids.length - 1], "after")).map((b) => b.id);
+    }
+    flash(made);
+    scheduleInspect();
+  };
+  const pendingYaml = useRef<string | null>(null);
+  const onYamlEdit = (text: string) => {
+    pendingYaml.current = text;
+    clearTimeout(yamlTimer.current);
+    yamlTimer.current = setTimeout(() => { pendingYaml.current = null; applyYaml(text); }, 350);
+  };
+  const onYamlBlur = () => {
+    // Apply what's pending, then (once React has the new state) show the YAML as it will be saved.
+    clearTimeout(yamlTimer.current);
+    const text = pendingYaml.current;
+    pendingYaml.current = null;
+    if (text !== null) applyYaml(text);
+    setTimeout(() => { if (!yamlProblems(text ?? "").length) setYaml(currentRef.current()); }, 40);
+  };
+
   // A new width rewraps the YAML view at once; the file changes on the next save.
   useEffect(() => {
     if (doc) setYaml(current());
@@ -515,7 +580,13 @@ export function App({ host }: { host: Host }) {
               </label>
             )}
           </nav>
-          {panel === "yaml" && <pre className="yaml" data-testid="yaml">{yaml}</pre>}
+          {panel === "yaml" && (
+            <div className="yaml-wrap">
+              <YamlPane value={yaml} onEdit={onYamlEdit} onBlur={onYamlBlur} problems={problems} />
+              {yamlNote && <p className="yaml-note" role="alert">{yamlNote}</p>}
+              <pre className="yaml-text" data-testid="yaml" aria-hidden>{yaml}</pre>
+            </div>
+          )}
           {panel === "pdf" && <PdfPanel render={render} rendering={rendering} />}
           {panel === "vars" && doc && (
             <div className="vars-panel">
