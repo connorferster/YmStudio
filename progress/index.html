@@ -158,6 +158,14 @@ li{margin-bottom:6px;max-width:66ch}
   <div class="log">
     <div class="set"><h3>Set 3 · Release</h3><span>YmStudio on GitHub, with installers for Windows, macOS and Linux</span></div>
 
+    <div class="entry"><div class="when">Dec 11<span>v0.1.2</span></div><div>
+      <p><b>The first real install found a bug.</b> On Linux, Settings found <code>ym</code> and its Python correctly but still said "Not working". The check ran <code>ym --version</code>, and ymprint had no such option, so it failed on every working install. It never came up in CI, because the runners don't have ymprint.</p>
+      <ul>
+        <li><b>YmStudio 0.1.2:</b> the check runs <code>ym --help</code>, and imports ymprint with the Python the variable inspector uses, which also gives the version. Errors show their message without rich's panel borders.</li>
+        <li><b>ymprint 0.20.0</b> adds <code>ym --version</code>, now on PyPI. An application built on ymprint shows its own name too, e.g. <code>calcsheet (ymprint 0.20.0)</code>.</li>
+      </ul>
+    </div></div>
+
     <div class="entry"><div class="when">Dec 11<span>v0.1.0, v0.1.1</span></div><div>
       <p><b>The editor is now YmStudio</b>, in a public repo: <a href="https://github.com/connorferster/YmStudio">github.com/connorferster/YmStudio</a>. Installers are on the <a href="https://github.com/connorferster/YmStudio/releases">Releases page</a>, and the README has install and usage steps for each system. The license is Apache 2.0, and commits are authored as Connor Ferster with the connorferster account's email.</p>
       <ul>
