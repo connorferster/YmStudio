@@ -1,0 +1,74 @@
+/**
+ * The host over HTTP, so the editor runs in a browser during development and in
+ * automated demos. Listens on 127.0.0.1 only: it reads and writes local files.
+ *
+ *   YM_DOC=examples/demo/report.yml YM_CMD="uv run --project ../ymprint ym" npm run dev
+ */
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import * as fsHost from "../host-node/fsHost";
+
+const PORT = Number(process.env.YM_HOST_PORT ?? 5174);
+const MIME: Record<string, string> = {
+  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+  ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
+};
+const pagesRoot = join(tmpdir(), "ymprint-editor-pages");
+
+async function body(req: import("node:http").IncomingMessage): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const c of req) chunks.push(c as Buffer);
+  return Buffer.concat(chunks);
+}
+
+createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const p = url.searchParams;
+  const json = (status: number, data: unknown) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(data));
+  };
+  const file = async (path: string) => {
+    res.writeHead(200, { "content-type": MIME[extname(path).toLowerCase()] ?? "application/octet-stream", "cache-control": "no-store" });
+    res.end(await readFile(path));
+  };
+  try {
+    switch (url.pathname) {
+      case "/api/initial":
+        return json(200, { path: process.env.YM_DOC ? resolve(process.env.YM_DOC) : null });
+      case "/api/open":
+        return json(200, await fsHost.openDocument(p.get("path")!));
+      case "/api/save": {
+        const { path, text } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.saveDocument(path, text));
+      }
+      case "/api/schema":
+        return json(200, await fsHost.loadSchema(p.get("doc")!));
+      case "/api/image":
+        return json(200, await fsHost.saveImage(p.get("doc")!, await body(req), p.get("mime") ?? "", p.get("name") ?? undefined));
+      case "/api/asset":
+        return await file(fsHost.assetPath(p.get("doc")!, p.get("source")!));
+      case "/api/render": {
+        const { doc } = JSON.parse((await body(req)).toString());
+        const dir = join(pagesRoot, String(Date.now()));
+        const r = await fsHost.renderPdf(doc, dir);
+        if (!r.ok) return json(200, r);
+        return json(200, {
+          ok: true, log: r.log, ms: r.ms,
+          pdfUrl: `/api/file?${new URLSearchParams({ path: r.pdf })}`,
+          pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
+        });
+      }
+      case "/api/file": {
+        const path = resolve(p.get("path")!);
+        if (!path.endsWith(".pdf") && !path.startsWith(pagesRoot)) return json(403, { error: "not served" });
+        return await file(path);
+      }
+    }
+    json(404, { error: "no such route" });
+  } catch (e: any) {
+    json(500, { error: String(e?.message ?? e) });
+  }
+}).listen(PORT, "127.0.0.1", () => console.log(`ymprint editor host on http://127.0.0.1:${PORT}`));

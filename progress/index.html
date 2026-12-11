@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ymprint editor progress</title>
+<meta name="claude:search" content="A progress log for an exploratory desktop editor that authors ymprint YAML documents with a block editor, where slash commands map to ymprint blocks. Shows the plan, the current step and demos as they land. A development journal or project status page.">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a lab notebook for an exploration
+   IDEA a project log: plan, then dated entries with demos
+   PICTURE the pipeline from editor to YAML to PDF, drawn as stations
+   COLOUR white, ink #0b0b10, signal green #00a862, mist #eafaf2
+   TYPE Space Grotesk 600 + Inter
+   LAYOUT title and status across the top, pipeline band, then log entries */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e8f1ec);--mute:light-dark(#555a60,#9fb2a8);--line:light-dark(#dfe3e1,#1f3329);--green:#00a862;--band:light-dark(#00a862,#0b2a1c);--mist:light-dark(#eafaf2,#0e2117)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,46px)}
+h2{font-size:24px;margin-bottom:10px}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+p{max-width:68ch;margin:0 0 12px}
+.hero{background:var(--band);color:#fff}
+.flow{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:8px}
+.flow div{background:rgba(255,255,255,.12);border-radius:8px;padding:14px 16px}
+.flow b{display:block;font:600 18px "Space Grotesk",sans-serif}
+.flow span{font-size:14px;opacity:.9}
+.status{display:inline-block;margin-top:14px;background:var(--mist);color:light-dark(#006b3e,#7fe0b0);padding:2px 10px;border-radius:999px;font-weight:600;font-size:14px}
+@media(max-width:700px){.flow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<section class="band"><div class="wrap">
+  <h1>A block editor that writes ymprint YAML</h1>
+  <p style="margin-top:12px">An exploration: a local desktop app built on BlockNote where every slash command is a ymprint block, the menu comes from ymprint's generated YAML schema, the YAML file is the save format, and pasting an image saves it to <code>_graphics/</code> and inserts an <code>_img</code> block.</p>
+  <span class="status">Just started: reading ymprint and BlockNote</span>
+</div></section>
+<section class="band hero"><div class="wrap">
+  <h2>The pipeline</h2>
+  <div class="flow">
+    <div><b>Schema</b><span>ymprint's generated YAML schema lists the blocks</span></div>
+    <div><b>Editor</b><span>BlockNote, a slash command per block</span></div>
+    <div><b>YAML</b><span>the save file, readable and diffable</span></div>
+    <div><b>PDF</b><span>ymprint renders it as today</span></div>
+  </div>
+</div></section>
+<section class="band"><div class="wrap">
+  <h2>Log</h2>
+  <p>Entries and demos will appear here as the work progresses.</p>
+</div></section>
+</body>
+</html>

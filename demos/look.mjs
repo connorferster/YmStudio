@@ -1,0 +1,13 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } });
+const errs = [];
+p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+p.on("pageerror", (e) => errs.push(String(e)));
+await p.goto("http://127.0.0.1:5173/");
+await p.waitForSelector(".ym-card", { timeout: 15000 }).catch(() => {});
+await p.waitForTimeout(800);
+await p.screenshot({ path: process.argv[2] ?? "demos/out/look.png" });
+console.log("status:", await p.textContent(".status"));
+console.log("errors:", errs.slice(0, 5));
+await b.close();

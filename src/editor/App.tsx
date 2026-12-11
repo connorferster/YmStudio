@@ -1,0 +1,313 @@
+import {
+  BlockNoteSchema,
+  defaultBlockSpecs,
+  defaultStyleSpecs,
+  filterSuggestionItems,
+  insertOrUpdateBlockForSlashMenu,
+  type PartialBlock,
+} from "@blocknote/core";
+import { BlockNoteView } from "@blocknote/mantine";
+import {
+  SuggestionMenuController,
+  useCreateBlockNote,
+  type DefaultReactSuggestionItem,
+} from "@blocknote/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
+import { parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
+import type { Host, RenderResult } from "../host/host";
+import { getEnv, setEnv } from "./store";
+import { ymBlock } from "./YmBlock";
+
+/** Only what a ymprint document can hold: no tables, media, colours or underline. */
+const schema = BlockNoteSchema.create({
+  blockSpecs: {
+    paragraph: defaultBlockSpecs.paragraph,
+    heading: defaultBlockSpecs.heading,
+    bulletListItem: defaultBlockSpecs.bulletListItem,
+    numberedListItem: defaultBlockSpecs.numberedListItem,
+    ym: ymBlock(),
+  },
+  styleSpecs: { bold: defaultStyleSpecs.bold, italic: defaultStyleSpecs.italic, code: defaultStyleSpecs.code },
+});
+type Editor = typeof schema.BlockNoteEditor;
+
+// --- editor blocks <-> the document model ------------------------------------------
+
+function toEditor(blocks: EditorBlock[]): PartialBlock<any, any, any>[] {
+  return blocks.map((b) =>
+    (b.type === "bulletListItem" || b.type === "numberedListItem" ? { ...b, children: toEditor(b.children) } : b) as any,
+  );
+}
+
+function fromEditor(blocks: any[]): EditorBlock[] {
+  const out: EditorBlock[] = [];
+  for (const b of blocks) {
+    const content = (b.content ?? []).map((c: any) =>
+      c.type === "link" ? { type: "link", href: c.href, content: c.content.map(styled) } : styled(c),
+    );
+    switch (b.type) {
+      case "heading":
+        out.push({ type: "heading", props: { level: b.props.level }, content });
+        break;
+      case "paragraph":
+        out.push({ type: "paragraph", content });
+        break;
+      case "bulletListItem":
+      case "numberedListItem":
+        out.push({ type: b.type, content, children: fromEditor(b.children ?? []) });
+        continue;
+      case "ym":
+        out.push({ type: "ym", props: { key: b.props.key, value: b.props.value } });
+        break;
+    }
+    // Children of a non-list block (an indented paragraph) are kept, flattened after it.
+    if (b.children?.length) out.push(...fromEditor(b.children));
+  }
+  return out;
+}
+
+function styled(c: any) {
+  const styles: any = {};
+  for (const k of ["bold", "italic", "code"]) if (c.styles?.[k]) styles[k] = true;
+  return { type: "text" as const, text: c.text, styles };
+}
+
+// --- slash menu: one item per block in the schema --------------------------------------
+
+function slashItems(editor: Editor, info: SchemaInfo | null): DefaultReactSuggestionItem[] {
+  const text: DefaultReactSuggestionItem[] = [
+    ...[1, 2, 3, 4].map((level) => ({
+      title: `Heading ${level}`,
+      subtext: level === 1 ? "A top-level section" : `A section ${level} levels deep`,
+      aliases: ["h" + level, "section", "heading"],
+      group: "Text",
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "heading", props: { level: level as any } }),
+    })),
+    { title: "Paragraph", subtext: "Plain text", aliases: ["p", "text"], group: "Text",
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "paragraph" }) },
+    { title: "Bullet list", subtext: "_ul", aliases: ["ul", "_ul", "list"], group: "Text",
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "bulletListItem" }) },
+    { title: "Numbered list", subtext: "_ol", aliases: ["ol", "_ol", "list"], group: "Text",
+      onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: "numberedListItem" }) },
+  ];
+  const blocks = (info?.blocks ?? []).map<DefaultReactSuggestionItem>((spec) => ({
+    title: spec.title,
+    subtext: spec.description,
+    badge: spec.code,
+    aliases: [spec.code, spec.code.slice(1)],
+    group: `${info!.appName} blocks`,
+    onItemClick: () =>
+      insertOrUpdateBlockForSlashMenu(editor, {
+        type: "ym",
+        props: { key: spec.code, value: JSON.stringify(starterValue(spec)) },
+      }),
+  }));
+  return [...text, ...blocks];
+}
+
+// --- images from the clipboard or dropped files --------------------------------------
+
+async function insertImages(editor: Editor, host: Host, docPath: string, files: File[], afterId?: string) {
+  const ref = afterId ?? editor.getTextCursorPosition().block.id;
+  let last = ref;
+  for (const file of files) {
+    const { source } = await host.saveImage(docPath, file, file.name && file.name !== "image.png" ? file.name : undefined);
+    const [inserted] = editor.insertBlocks(
+      [{ type: "ym", props: { key: "_img", value: JSON.stringify({ source }) } }],
+      last,
+      "after",
+    );
+    last = inserted.id;
+  }
+  setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
+  // An empty paragraph the image was pasted into is not kept.
+  const at = editor.getBlock(ref);
+  if (at?.type === "paragraph" && !(at.content as any[])?.length) editor.removeBlocks([ref]);
+}
+
+function imageFiles(list: DataTransfer | null): File[] {
+  return Array.from(list?.files ?? []).filter((f) => f.type.startsWith("image/"));
+}
+
+// --- the app ----------------------------------------------------------------------------
+
+export function App({ host }: { host: Host }) {
+  const [docPath, setDocPath] = useState<string | null>(null);
+  const [info, setInfo] = useState<SchemaInfo | null>(null);
+  const [schemaFrom, setSchemaFrom] = useState("");
+  const [doc, setDoc] = useState<Omit<EditorDoc, "blocks"> | null>(null);
+  const [yaml, setYaml] = useState("");
+  const [savedYaml, setSavedYaml] = useState("");
+  const [status, setStatus] = useState("Opening…");
+  const [panel, setPanel] = useState<"yaml" | "pdf" | "settings">("yaml");
+  const [render, setRender] = useState<RenderResult | null>(null);
+  const [rendering, setRendering] = useState(false);
+  const editor = useCreateBlockNote({
+    schema,
+    pasteHandler: ({ event, defaultPasteHandler }) => {
+      const files = imageFiles(event.clipboardData);
+      const { host: h, docPath: d } = getEnv();
+      if (files.length && h && d) {
+        event.preventDefault();
+        insertImages(editor, h, d, files).catch((e) => setStatus(String(e.message)));
+        return true;
+      }
+      return defaultPasteHandler();
+    },
+  });
+
+  const load = useCallback(
+    async (path: string) => {
+      setStatus("Opening…");
+      const [{ text, path: abs }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
+      const si = readSchema(sch.schema);
+      const parsed = parseYmDocument(text, si);
+      setInfo(si);
+      setSchemaFrom(sch.from);
+      setDocPath(abs);
+      setEnv({ schema: si, host, docPath: abs });
+      setDoc({ preamble: parsed.preamble, front: parsed.front });
+      editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
+      const normalized = serializeYmDocument(parsed);
+      setYaml(normalized);
+      setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
+      setStatus(`${si.blocks.length} blocks from ${sch.from.split("/").pop()}`);
+    },
+    [editor, host],
+  );
+
+  useEffect(() => {
+    setEnv({ host });
+    host.initialDocument().then((p) => (p ? load(p) : setStatus("Open a document to start"))).catch((e) => setStatus(String(e.message)));
+  }, [host, load]);
+
+  const current = useCallback(() => {
+    if (!doc) return "";
+    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) });
+  }, [doc, editor]);
+
+  const save = useCallback(async () => {
+    if (!docPath) return "";
+    const text = current();
+    await host.saveDocument(docPath, text);
+    setSavedYaml(text);
+    setYaml(text);
+    setStatus(`Saved ${new Date().toLocaleTimeString()}`);
+    return text;
+  }, [current, docPath, host]);
+
+  const renderPdf = useCallback(async () => {
+    if (!docPath) return;
+    setRendering(true);
+    setPanel("pdf");
+    try {
+      await save();
+      const r = await host.renderPdf(docPath);
+      setRender(r);
+      setStatus(r.ok ? `Rendered in ${(r.ms / 1000).toFixed(1)} s` : "Render failed");
+    } finally {
+      setRendering(false);
+    }
+  }, [docPath, host, save]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+        e.preventDefault();
+        save();
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        renderPdf();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [save, renderPdf]);
+
+  // Dropped image files: saved to _graphics/ and placed after the block under the pointer.
+  const wrap = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const over = (e: DragEvent) => {
+      if (Array.from(e.dataTransfer?.items ?? []).some((i) => i.kind === "file")) e.preventDefault();
+    };
+    const drop = (e: DragEvent) => {
+      const files = imageFiles(e.dataTransfer);
+      const { host: h, docPath: d } = getEnv();
+      if (!files.length || !h || !d) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const target = (e.target as HTMLElement).closest("[data-id]")?.getAttribute("data-id") ?? undefined;
+      insertImages(editor, h, d, files, target).catch((err) => setStatus(String(err.message)));
+    };
+    el.addEventListener("dragover", over, true);
+    el.addEventListener("drop", drop, true);
+    return () => {
+      el.removeEventListener("dragover", over, true);
+      el.removeEventListener("drop", drop, true);
+    };
+  }, [editor]);
+
+  const dirty = yaml !== savedYaml;
+  const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info), q)), [editor, info]);
+  const name = docPath?.split("/").pop() ?? "No document";
+
+  return (
+    <div className="shell">
+      <header className="bar">
+        <div className="doc">
+          <span className="name">{name}</span>
+          <span className={dirty ? "dot on" : "dot"} title={dirty ? "Unsaved changes" : "Saved"} />
+          <span className="status">{status}</span>
+        </div>
+        <div className="actions">
+          <button onClick={async () => { const p = await host.pickDocument(); if (p) load(p); }}>Open</button>
+          <button onClick={save} disabled={!docPath}>Save <kbd>Ctrl S</kbd></button>
+          <button className="primary" onClick={renderPdf} disabled={!docPath || rendering}>
+            {rendering ? "Rendering…" : "Render PDF"} <kbd>Ctrl ↵</kbd>
+          </button>
+        </div>
+      </header>
+      <main className="split">
+        <section className="page" ref={wrap}>
+          <BlockNoteView editor={editor} slashMenu={false} onChange={() => setYaml(current())} theme="light">
+            <SuggestionMenuController triggerCharacter="/" getItems={items} />
+          </BlockNoteView>
+        </section>
+        <aside className="side">
+          <nav className="tabs">
+            {(["yaml", "pdf", "settings"] as const).map((p) => (
+              <button key={p} className={panel === p ? "on" : ""} onClick={() => setPanel(p)}>
+                {p === "yaml" ? "YAML" : p === "pdf" ? "PDF" : "Front matter"}
+              </button>
+            ))}
+          </nav>
+          {panel === "yaml" && <pre className="yaml" data-testid="yaml">{yaml}</pre>}
+          {panel === "pdf" && <PdfPanel render={render} rendering={rendering} />}
+          {panel === "settings" && doc && (
+            <div className="front">
+              <p>Front matter (<code>_doc</code>, <code>_vars</code>, <code>_style</code>…) is kept as YAML. Schema: <code>{schemaFrom}</code></p>
+              <textarea className="mono" value={doc.front} rows={18}
+                onChange={(e) => { const next = { ...doc, front: e.target.value }; setDoc(next); setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) })); }} />
+            </div>
+          )}
+        </aside>
+      </main>
+    </div>
+  );
+}
+
+function PdfPanel({ render, rendering }: { render: RenderResult | null; rendering: boolean }) {
+  if (!render) return <p className="hint">{rendering ? "Rendering…" : "Render the PDF to preview it here."}</p>;
+  if (!render.ok) return <pre className="log">{render.log}</pre>;
+  return (
+    <div className={rendering ? "pages busy" : "pages"}>
+      {render.pageUrls?.length
+        ? render.pageUrls.map((u) => <img key={u} src={u} alt="PDF page" />)
+        : <iframe title="PDF" src={render.pdfUrl} />}
+    </div>
+  );
+}

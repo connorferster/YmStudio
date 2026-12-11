@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=ym.schema.json
+_doc:
+  body:
+    font: NotoSans
+Footbridge inspection:
+  - >
+    The footbridge over Mill Creek was inspected on **3 December**. The deck,
+    handrails and bearings were checked against the *2019 drawings*.
+  - Findings:
+    - _ul:
+      - The north handrail is loose at two posts.
+      - Deck boards show surface checking, none structural.
+      - Bearings are clean and free to move.
+    - _warning: Close the north approach until the handrail is fixed.
+  - Deck check:
+    - The governing load is the pedestrian live load on the 6 m span.
+    - _py:
+        source: |
+          import forallpeople as si
+          si.environment("structural", top_level=True)
+        echo: false
+    - _hc: |
+        w = 4.0 * kN / m
+        L = 6 * m
+        M_f = w * L**2 / 8
+  - Recommendations:
+    - _ol:
+      - Re-fasten the handrail posts.
+      - Re-inspect the deck boards next spring.

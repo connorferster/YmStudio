@@ -1,0 +1,127 @@
+/**
+ * The editor's access to the machine: files, the schema, pasted images and
+ * rendering. Electron's main process and the dev server both use these, so the
+ * browser build and the desktop app behave the same.
+ */
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { promisify } from "node:util";
+
+const run = promisify(execFile);
+
+/** The command that runs ymprint, e.g. "ym" or "uv run --project ~/ymprint ym". */
+export function ymCommand(): string[] {
+  return (process.env.YM_CMD ?? "ym").split(/\s+/).filter(Boolean);
+}
+
+export const GRAPHICS_DIR = "_graphics";
+
+export async function openDocument(path: string) {
+  return { path: resolve(path), text: await readFile(path, "utf8") };
+}
+
+export async function saveDocument(path: string, text: string) {
+  await writeFile(path, text, "utf8");
+  return { path: resolve(path), savedAt: new Date().toISOString() };
+}
+
+const MODELINE = /^#\s*yaml-language-server:\s*\$schema=(\S+)/m;
+
+/**
+ * The document's schema: the file its modeline names (what `ymproj add` sets up),
+ * else `<app>.schema.json` in a folder above it, else a fresh `ym schema`.
+ */
+export async function loadSchema(docPath: string): Promise<{ schema: unknown; from: string }> {
+  const text = existsSync(docPath) ? await readFile(docPath, "utf8") : "";
+  const m = MODELINE.exec(text.split("\n").slice(0, 5).join("\n"));
+  if (m && !/^https?:/.test(m[1])) {
+    const file = resolve(dirname(docPath), m[1]);
+    if (existsSync(file)) return { schema: JSON.parse(await readFile(file, "utf8")), from: file };
+  }
+  for (let dir = dirname(resolve(docPath)); ; dir = dirname(dir)) {
+    const found = (await readdir(dir).catch(() => [])).find((f) => f.endsWith(".schema.json"));
+    if (found) return { schema: JSON.parse(await readFile(join(dir, found), "utf8")), from: join(dir, found) };
+    if (dirname(dir) === dir) break;
+  }
+  const [cmd, ...args] = ymCommand();
+  const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)) });
+  return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
+}
+
+const EXT: Record<string, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/gif": ".gif",
+  "image/webp": ".webp",
+  "image/svg+xml": ".svg",
+};
+
+/**
+ * Saves a pasted or dropped image next to the document, in `_graphics/`, and
+ * returns its path relative to the document: the `source` of an `_img` block.
+ * Names are the document's name and a counter: `report-01.png`, `report-02.png`.
+ * A file that was dropped keeps its own name, made unique.
+ */
+export async function saveImage(docPath: string, bytes: Uint8Array, mime: string, name?: string) {
+  const dir = join(dirname(resolve(docPath)), GRAPHICS_DIR);
+  await mkdir(dir, { recursive: true });
+  const ext = (name && extname(name).toLowerCase()) || EXT[mime] || ".png";
+  const stem = name
+    ? basename(name, extname(name)).replace(/[^\w.-]+/g, "-")
+    : basename(docPath, extname(docPath));
+  const taken = new Set(await readdir(dir));
+  let file = "";
+  for (let n = name ? 0 : 1; ; n++) {
+    file = n === 0 ? `${stem}${ext}` : `${stem}-${String(n).padStart(2, "0")}${ext}`;
+    if (!taken.has(file)) break;
+  }
+  await writeFile(join(dir, file), bytes);
+  return { source: `${GRAPHICS_DIR}/${file}`, bytes: bytes.length };
+}
+
+/** An image's file, for `source` relative to the document or absolute. */
+export function assetPath(docPath: string, source: string) {
+  return isAbsolute(source) ? source : resolve(dirname(resolve(docPath)), source);
+}
+
+/**
+ * Renders the document with `ym convert` and returns the PDF's path, plus PNGs of
+ * its pages when PyMuPDF is at hand (for a preview that needs no PDF viewer).
+ */
+export async function renderPdf(docPath: string, pagesDir?: string) {
+  const [cmd, ...args] = ymCommand();
+  const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
+  const started = Date.now();
+  let log = "";
+  try {
+    const r = await run(cmd, [...args, "convert", resolve(docPath), "--dest", dest], {
+      cwd: dirname(resolve(docPath)),
+      maxBuffer: 16 << 20,
+    });
+    log = (r.stdout + r.stderr).trim();
+  } catch (e: any) {
+    return { ok: false as const, log: String(e.stderr || e.stdout || e.message).trim(), ms: Date.now() - started };
+  }
+  let pages: string[] = [];
+  if (pagesDir) {
+    await mkdir(pagesDir, { recursive: true });
+    const script =
+      "import sys,fitz\nd=fitz.open(sys.argv[1])\nfor i,p in enumerate(d):\n" +
+      " p.get_pixmap(dpi=110).save(f'{sys.argv[2]}/page-{i+1}.png')\nprint(len(d))";
+    try {
+      const py = (process.env.YM_PYTHON ?? "python3").split(/\s+/);
+      const r = await run(py[0], [...py.slice(1), "-c", script, dest, pagesDir]);
+      const n = Number(r.stdout.trim());
+      pages = Array.from({ length: n }, (_, i) => join(pagesDir, `page-${i + 1}.png`));
+    } catch {
+      /* no PyMuPDF: the PDF itself is still there */
+    }
+  }
+  return { ok: true as const, pdf: dest, pages, log, ms: Date.now() - started, size: (await stat(dest)).size };
+}
+
+export function relativeTo(docPath: string, file: string) {
+  return relative(dirname(resolve(docPath)), file).split("\\").join("/");
+}
