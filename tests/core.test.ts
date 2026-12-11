@@ -1,10 +1,10 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parse } from "yaml";
+import { Document, parse } from "yaml";
 import { fromMarkdown, toMarkdown } from "../src/core/inline";
 import { readSchema, starterValue } from "../src/core/schema";
-import { parseYmDocument, serializeYmDocument } from "../src/core/yamlDoc";
+import { blocksToValue, parseYmDocument, serializeYmDocument } from "../src/core/yamlDoc";
 
 const schema = readSchema(JSON.parse(readFileSync(join(__dirname, "fixtures/ym.schema.json"), "utf8")));
 
@@ -140,5 +140,80 @@ describe.runIf(ymls.length)("ymprint examples", () => {
       const once = serializeYmDocument(parseYmDocument(readFileSync(path, "utf8"), schema));
       expect(serializeYmDocument(parseYmDocument(once, schema))).toBe(once);
     });
+  }
+});
+
+describe("string styles", () => {
+  const save = (yaml: string, lineWidth?: number) =>
+    serializeYmDocument(parseYmDocument(yaml, schema), lineWidth ? { lineWidth } : {});
+  const out = save(`Report:
+  - Plain short paragraph.
+  - "**3 December**: the deck was inspected. Handrails were loose # at two posts."
+  - "Note: bearings - clean."
+  - This paragraph is long enough that it would run past the eighty column limit if it stayed on one line.
+  - _ul:
+    - Short item.
+    - "Item: with a colon"
+  - _warning: "Close it: now"
+  - _info: Short callout.
+  - _img:
+      source: _graphics/a.png
+      caption: "12.01"
+  - _py:
+      source: |
+        x = 1
+        y = 2
+`);
+
+  it("keeps short, safe text plain", () => {
+    expect(out).toContain("\n  - Plain short paragraph.\n");
+    expect(out).toContain("- Short item.\n");
+    expect(out).toContain("_info: Short callout.\n");
+    expect(out).toContain("source: _graphics/a.png\n");
+  });
+  it("folds prose that would need quotes, with > for paragraphs and list items", () => {
+    expect(out).toContain("  - >\n    **3 December**: the deck was inspected.");
+    expect(out).toContain("  - >\n    Note: bearings - clean.\n");
+    expect(out).toMatch(/- >\n\s+Item: with a colon\n/);
+  });
+  it("folds prose that runs past the width", () => {
+    expect(out).toMatch(/  - >\n    This paragraph is long enough[^\n]*\n    [^\n]+\n/);
+  });
+  it("uses >- inside block values, so they gain no newline", () => {
+    expect(out).toContain("_warning: >-\n");
+    expect(parse(out).Report.find((i: any) => i._warning)._warning).toBe("Close it: now");
+  });
+  it("leaves type-quoted values quoted and code literal", () => {
+    expect(out).toMatch(/caption: ["']12\.01["']\n/);
+    expect(out).toContain("source: |\n");
+    expect(out).not.toMatch(/^\s*- ["']/m); // no quoted prose anywhere
+  });
+  it("wraps at a configurable width", () => {
+    const narrow = save("Report:\n  - A sentence of moderate length, about fifty chars.\n", 40);
+    expect(narrow).toContain("  - >\n");
+    expect(Math.max(...narrow.split("\n").map((l) => l.length))).toBeLessThanOrEqual(40);
+    expect(save(narrow, 40)).toBe(narrow);
+  });
+});
+
+// Saving never changes a value: every string reads back as it was (paragraphs
+// and list items may gain the trailing newline of `>`, which ymprint ignores).
+describe.runIf(ymls.length)("ymprint examples keep their values", () => {
+  const strip = (v: any): any =>
+    typeof v === "string" ? v.replace(/\n$/, "")
+    : Array.isArray(v) ? v.map(strip)
+    : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x)]))
+    : v;
+  for (const path of ymls) {
+    for (const width of [80, 40]) {
+      it(`${path.split("/Examples/")[1]} at ${width}`, () => {
+        const doc = parseYmDocument(readFileSync(path, "utf8"), schema);
+        const once = serializeYmDocument(doc, { lineWidth: width });
+        // The data the editor holds, before any string styling is applied
+        const data = new Document(blocksToValue(doc.blocks, doc.front ? parse(doc.front) : {})).toJSON();
+        expect(strip(parse(once))).toEqual(strip(data));
+        expect(serializeYmDocument(parseYmDocument(once, schema), { lineWidth: width })).toBe(once);
+      });
+    }
   }
 });

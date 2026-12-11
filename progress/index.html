@@ -75,7 +75,7 @@ li{margin-bottom:6px;max-width:66ch}
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>25 / 25</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>51 / 51</b><span>tests, incl. every ymprint example</span></div>
   </div>
 </div></section>
 
@@ -142,6 +142,10 @@ li{margin-bottom:6px;max-width:66ch}
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="entry"><div class="when">Dec 11<span>YAML style</span></div><div>
+      <p>Prose is now written with <code>&gt;</code> where it's needed, so the file stays easy to edit by hand: re-wrap freely, and <code>**bold**</code>, <code>: </code> and <code>#</code> need no escaping. "Needed" means the text would otherwise be quoted or run past the wrap width, which is 80 by default and set by <b>Wrap at</b> in the YAML tab. Short, safe text stays plain, code keeps <code>|</code>, and prose inside a block's value uses <code>&gt;-</code> so the value gains no trailing newline.</p>
+      <p>Checked: every string reads back unchanged for every ymprint example at widths 80 and 40, and the demo report renders to identical PDF text before and after saving.</p>
+    </div></div>
     <div class="entry"><div class="when">Dec 11<span>desktop shell</span></div><div>
       <p>The Electron app is written and builds: the same UI, with the host over IPC instead of HTTP. It has native open dialogs, a File menu with recent documents, links that open in the browser, and images and PDFs served over a <code>ymasset://</code> scheme rather than <code>file://</code>.</p>
       <p><b>Not launched yet.</b> This machine has no display and no GTK, so the window has not been opened. The code it runs (files, schema, images, render) is the Node code the demos above use. To try it: <code>npm run electron -- examples/demo/report.yml</code>.</p>

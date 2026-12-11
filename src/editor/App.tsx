@@ -14,7 +14,7 @@ import {
 } from "@blocknote/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
-import { parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
+import { DEFAULT_LINE_WIDTH, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import type { Host, RenderResult } from "../host/host";
 import { getEnv, setEnv } from "./store";
 import { ymBlock } from "./YmBlock";
@@ -132,6 +132,16 @@ function imageFiles(list: DataTransfer | null): File[] {
 
 // --- the app ----------------------------------------------------------------------------
 
+/** The YAML wrap width: a setting for now, remembered in this browser or app. */
+function storedLineWidth(): number {
+  try {
+    const n = Number(localStorage.getItem("ym.lineWidth"));
+    return n >= 20 && n <= 400 ? n : DEFAULT_LINE_WIDTH;
+  } catch {
+    return DEFAULT_LINE_WIDTH;
+  }
+}
+
 export function App({ host }: { host: Host }) {
   const [docPath, setDocPath] = useState<string | null>(null);
   const [info, setInfo] = useState<SchemaInfo | null>(null);
@@ -141,6 +151,9 @@ export function App({ host }: { host: Host }) {
   const [savedYaml, setSavedYaml] = useState("");
   const [status, setStatus] = useState("Opening…");
   const [panel, setPanel] = useState<"yaml" | "pdf" | "settings">("yaml");
+  const [lineWidth, setLineWidth] = useState(storedLineWidth);
+  const widthRef = useRef(lineWidth);
+  widthRef.current = lineWidth;
   const [render, setRender] = useState<RenderResult | null>(null);
   const [rendering, setRendering] = useState(false);
   const editor = useCreateBlockNote({
@@ -169,7 +182,7 @@ export function App({ host }: { host: Host }) {
       setEnv({ schema: si, host, docPath: abs });
       setDoc({ preamble: parsed.preamble, front: parsed.front });
       editor.replaceBlocks(editor.document, toEditor(parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] }]) as any);
-      const normalized = serializeYmDocument(parsed);
+      const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current });
       setYaml(normalized);
       setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
       setStatus(`${si.blocks.length} blocks from ${sch.from.split("/").pop()}`);
@@ -193,8 +206,13 @@ export function App({ host }: { host: Host }) {
 
   const current = useCallback(() => {
     if (!doc) return "";
-    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) });
-  }, [doc, editor]);
+    return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth });
+  }, [doc, editor, lineWidth]);
+
+  // A new width rewraps the YAML view at once; the file changes on the next save.
+  useEffect(() => {
+    if (doc) setYaml(current());
+  }, [lineWidth]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = useCallback(async () => {
     if (!docPath) return "";
@@ -293,6 +311,19 @@ export function App({ host }: { host: Host }) {
                 {p === "yaml" ? "YAML" : p === "pdf" ? "PDF" : "Front matter"}
               </button>
             ))}
+            {panel === "yaml" && (
+              <label className="wrapat" title="The column YAML lines wrap at. Long prose is folded with > to fit.">
+                Wrap at
+                <input type="number" min={20} max={400} step={4} value={lineWidth}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    if (n >= 20 && n <= 400) {
+                      setLineWidth(n);
+                      try { localStorage.setItem("ym.lineWidth", String(n)); } catch { /* not kept */ }
+                    }
+                  }} />
+              </label>
+            )}
           </nav>
           {panel === "yaml" && <pre className="yaml" data-testid="yaml">{yaml}</pre>}
           {panel === "pdf" && <PdfPanel render={render} rendering={rendering} />}
@@ -300,7 +331,7 @@ export function App({ host }: { host: Host }) {
             <div className="front">
               <p>Front matter (<code>_doc</code>, <code>_vars</code>, <code>_style</code>…) is kept as YAML. Schema: <code>{schemaFrom}</code></p>
               <textarea className="mono" value={doc.front} rows={18}
-                onChange={(e) => { const next = { ...doc, front: e.target.value }; setDoc(next); setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) })); }} />
+                onChange={(e) => { const next = { ...doc, front: e.target.value }; setDoc(next); setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth })); }} />
             </div>
           )}
         </aside>

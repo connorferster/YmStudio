@@ -11,7 +11,7 @@
  * blocks, and anything the editor cannot show natively stays a raw YAML block, so
  * a document always saves back to an equivalent one.
  */
-import { Document, isMap, isScalar, isSeq, parseDocument, stringify, type Node as YNode } from "yaml";
+import { Document, isMap, isScalar, isSeq, parse, parseDocument, Scalar, stringify, visit, type Node as YNode } from "yaml";
 import { fromMarkdown, plainText, toMarkdown, type Inline } from "./inline";
 import type { SchemaInfo } from "./schema";
 
@@ -120,6 +120,23 @@ export function parseYmDocument(text: string, schema: SchemaInfo): EditorDoc {
 
 type Item = unknown;
 
+/** Line width the YAML is wrapped at, unless the caller gives another. */
+export const DEFAULT_LINE_WIDTH = 80;
+
+// Paragraphs and list items, as opposed to strings inside a block's value.
+const PROSE = new WeakSet<Scalar>();
+
+function prose(text: string): Scalar {
+  const s = new Scalar(text);
+  PROSE.add(s);
+  return s;
+}
+
+/** A `{key: value}` entry, not a YAML node such as a prose Scalar. */
+function isEntry(it: unknown): it is Record<string, unknown> {
+  return !!it && Object.getPrototypeOf(it) === Object.prototype;
+}
+
 function listToYaml(blocks: EditorBlock[]): Item[] {
   const out: Item[] = [];
   for (const b of blocks) {
@@ -128,7 +145,7 @@ function listToYaml(blocks: EditorBlock[]): Item[] {
       continue;
     }
     if (b.type !== "bulletListItem" && b.type !== "numberedListItem") continue;
-    out.push(toMarkdown(b.content));
+    out.push(prose(toMarkdown(b.content)));
     if (b.children.length) out.push(...groupLists(b.children));
   }
   return out;
@@ -148,7 +165,7 @@ function groupLists(blocks: EditorBlock[]): Item[] {
     }
     if (b.type === "paragraph") {
       const text = toMarkdown(b.content);
-      if (text.trim()) out.push(text);
+      if (text.trim()) out.push(prose(text));
     } else if (b.type === "ym") out.push({ [b.props.key]: JSON.parse(b.props.value) });
     i++;
   }
@@ -189,8 +206,8 @@ export function blocksToValue(blocks: EditorBlock[], front: Record<string, unkno
   // Empty sections are null in YAML (`Heading:`), not [].
   const nullify = (items: Item[]): Item[] =>
     items.map((it) => {
-      if (it && typeof it === "object" && !Array.isArray(it)) {
-        const [[k, v]] = Object.entries(it as Record<string, unknown>);
+      if (isEntry(it)) {
+        const [[k, v]] = Object.entries(it);
         if (Array.isArray(v) && !k.startsWith("_")) return { [k]: sectionValue(nullify(v)) };
       }
       return it;
@@ -199,9 +216,7 @@ export function blocksToValue(blocks: EditorBlock[], front: Record<string, unkno
 
   // The usual shape: a mapping of front matter and top-level sections, when every
   // top-level item is a section and their titles are unique (YAML keys must be).
-  const keys = items.map((it) =>
-    it && typeof it === "object" && !Array.isArray(it) ? Object.keys(it as object)[0] : null,
-  );
+  const keys = items.map((it) => (isEntry(it) ? Object.keys(it)[0] : null));
   const allSections = keys.every((k) => k && !k.startsWith("_"));
   if (allSections && new Set(keys).size === keys.length) {
     // A Map keeps key order: a plain object moves integer-like keys ("2024") first.
@@ -213,10 +228,68 @@ export function blocksToValue(blocks: EditorBlock[], front: Record<string, unkno
   return Object.keys(front).length ? [front, ...items] : items;
 }
 
-export function serializeYmDocument(doc: EditorDoc): string {
+/**
+ * The column a scalar's text starts at, from its ancestors, as the YAML is laid
+ * out here: a sequence under a key is indented 2 and adds "- ".
+ */
+function indentOf(path: readonly unknown[], key: unknown): number {
+  let indent = 0;
+  let parent: unknown = null;
+  for (const node of path) {
+    if (isSeq(node)) indent += (isMap(parent) ? 2 : 0) + 2;
+    else if (isMap(node) && parent && !isSeq(parent)) indent += 2;
+    if (isSeq(node) || isMap(node)) parent = node;
+  }
+  const pair = path[path.length - 1] as any;
+  if (key === "value" && pair?.key != null) indent += String(isScalar(pair.key) ? pair.key.value : pair.key).length + 2;
+  return indent;
+}
+
+/**
+ * How each string is written, so a file stays easy to edit by hand:
+ *   - code and other text with line breaks: `|`, exactly as typed
+ *   - prose that would otherwise be quoted or run past the width: `>` (paragraphs
+ *     and list items, whose trailing newline ymprint ignores) or `>-` (inside a
+ *     block's value, where a trailing newline would become part of the value)
+ *   - anything else: plain. Text that is quoted only because it reads as a
+ *     number, boolean or null ("12.01", "yes") stays quoted: it isn't prose.
+ */
+function styleStrings(body: Document, lineWidth: number) {
+  visit(body, {
+    Scalar(key, node, path) {
+      if (key === "key" || typeof node.value !== "string") return;
+      const text = node.value;
+      if (text.includes("\n")) {
+        node.type = Scalar.BLOCK_LITERAL;
+        return;
+      }
+      if (!text || text !== text.trim()) return;
+      let readsAs: unknown = text;
+      try {
+        readsAs = parse(text);
+      } catch {
+        /* not valid as plain YAML: needs quoting, so it's folded below */
+      }
+      // "12.01", "yes", "null", a date: quoted for their type, not because of their text.
+      if (readsAs === null || ["number", "boolean", "bigint"].includes(typeof readsAs) || readsAs instanceof Date) return;
+      const quoted = /^["']/.test(stringify(text, { lineWidth: 0 }));
+      const tooLong = indentOf(path, key) + text.length > lineWidth;
+      if (!quoted && !tooLong) {
+        node.type = Scalar.PLAIN;
+        return;
+      }
+      node.type = Scalar.BLOCK_FOLDED;
+      if (PROSE.has(node)) node.value = text + "\n";
+    },
+  });
+}
+
+export function serializeYmDocument(doc: EditorDoc, opts: { lineWidth?: number } = {}): string {
+  const lineWidth = opts.lineWidth ?? DEFAULT_LINE_WIDTH;
   const front = doc.front.trim() ? (parseDocument(doc.front).toJSON() ?? {}) : {};
   const value = blocksToValue(doc.blocks, front);
   const body = new Document(value);
-  const text = body.toString({ lineWidth: 80, minContentWidth: 30, blockQuote: "literal" });
+  styleStrings(body, lineWidth);
+  const text = body.toString({ lineWidth, minContentWidth: 20 });
   return (doc.preamble ? doc.preamble + "\n" : "") + text;
 }
