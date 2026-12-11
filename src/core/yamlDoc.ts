@@ -17,6 +17,8 @@ import type { SchemaInfo } from "./schema";
 
 export const FRONT_MATTER = ["_vars", "_doc", "_style", "_tablestyle", "_data", "_export"];
 const LIST_KEY = /^_(ul|ol)(_.+)?$/;
+/** Paragraphs at the top level, written as `_p`, `_p_2`… */
+const TOP_PROSE = /^_p(_\d+)?$/;
 /** The editor's key for records that ymprint renders as a table. Never written. */
 export const TABLE_KEY = "#table";
 
@@ -110,7 +112,9 @@ function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: Sch
   if (node == null) return [];
   if (isScalar(node)) return paragraphs(node.value);
   if (isTableData(node)) return [ymBlock(TABLE_KEY, (node as any).toJSON())];
-  if (isSeq(node)) return (node.items as YNode[]).flatMap((n) => nodeToBlocks(n, depth, schema));
+  // A top-level list (as YmStudio 0.1.6 and earlier wrote some documents): its
+  // front matter is still front matter.
+  if (isSeq(node)) return (node.items as YNode[]).flatMap((n) => nodeToBlocks(n, depth, schema, front));
   if (!isMap(node)) return [];
   const out: EditorBlock[] = [];
   for (const pair of node.items) {
@@ -123,6 +127,11 @@ function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: Sch
     const list = LIST_KEY.exec(key);
     if (list) {
       out.push(...listItems(value, list[1] === "ol", schema));
+      continue;
+    }
+    // Top-level prose is written `_p_N: text` (a document's top level is a mapping).
+    if (front && TOP_PROSE.test(key) && isScalar(value) && typeof value.value === "string") {
+      out.push(...paragraphs(value.value));
       continue;
     }
     if (key.startsWith("_")) {
@@ -266,18 +275,34 @@ export function blocksToValue(blocks: EditorBlock[], front: Record<string, unkno
     });
   const items = nullify(root.items);
 
-  // The usual shape: a mapping of front matter and top-level sections, when every
-  // top-level item is a section and their titles are unique (YAML keys must be).
-  const keys = items.map((it) => (isEntry(it) ? Object.keys(it)[0] : null));
-  const allSections = keys.every((k) => k && !k.startsWith("_"));
-  if (allSections && new Set(keys).size === keys.length) {
-    // A Map keeps key order: a plain object moves integer-like keys ("2024") first.
-    return new Map<string, unknown>([
-      ...Object.entries(front),
-      ...(items as object[]).map((it) => Object.entries(it)[0] as [string, unknown]),
-    ]);
+  // ymprint reads a document's top level as a mapping only (front matter, blocks
+  // and sections by key), so that's what is written. Keys must be unique: a
+  // repeated block gets an id (`_hc_2`, as ymprint's `_code_id` keys allow), loose
+  // paragraphs become `_p_N`, a repeated heading gets " (2)".
+  // A Map keeps key order: a plain object moves integer-like keys ("2024") first.
+  const top = new Map<string, unknown>(Object.entries(front));
+  const unique = (key: string): string => {
+    if (!top.has(key)) return key;
+    const code = key.startsWith("_") ? key.match(/^_[A-Za-z0-9]+/)![0] : null;
+    for (let n = 2; ; n++) {
+      const k = code ? `${code}_${n}` : `${key} (${n})`;
+      if (!top.has(k)) return k;
+    }
+  };
+  for (const it of items) {
+    if (isEntry(it)) {
+      const [[k, v]] = Object.entries(it);
+      top.set(unique(k), v);
+    } else if (it instanceof Scalar) {
+      // One `_p` per paragraph, so each reads back as one.
+      for (const para of String(it.value).split("\n").filter((t) => t.trim())) top.set(unique("_p"), prose(para));
+    } else if (Array.isArray(it)) {
+      top.set(unique("_table"), { data: it });
+    } else if (it != null) {
+      top.set(unique("_p"), it);
+    }
   }
-  return Object.keys(front).length ? [front, ...items] : items;
+  return top;
 }
 
 /**
