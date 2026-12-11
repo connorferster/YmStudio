@@ -106,7 +106,7 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 5: keyboard-first blocks, in v0.1.4</span>
+    <span class="status">Milestone 5: keyboard-first blocks, in v0.1.5</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
@@ -309,6 +309,11 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
   <h2>Log</h2>
   <div class="log">
     <div class="set"><h3>Set 4 · Keyboard-first blocks</h3><span>three concepts for review, and a fix from the AppImage</span></div>
+
+    <div class="entry"><div class="when">Dec 11<span>v0.1.4 · v0.1.5</span></div><div>
+      <p><b>Released v0.1.4</b>: the three block UIs, schema-aware completion, and the <code>_hc</code>/<code>_p</code> fix. <b>Then v0.1.5</b> adds a portable Windows exe, <code>YmStudio-…-win-x64-portable.exe</code>, which runs without installing. The installer was already per user and needs no admin rights. The Windows build now fails if either file is missing.</p>
+      <p class="muted">Both releases' macOS jobs waited for a GitHub runner; each OS publishes its own files, so Linux and Windows weren't held up.</p>
+    </div></div>
 
     <div class="entry"><div class="when">Dec 11<span>completion</span></div><div>
       <p><b>Schema-aware completion in YAML code fields</b>, from your comment on B about navigating the beam schema. It reads the field's JSON schema and pools every branch that could apply (ymprint's schemas branch a lot: <code>$var</code> wrappers, list-or-mapping, short forms). The cursor's place comes from indentation rather than a parse, since half-typed YAML often doesn't parse. 14 tests run against the real <code>_beam</code> schema.</p>
