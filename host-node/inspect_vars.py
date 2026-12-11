@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import functools
+import html
 import importlib
 import json
 import pathlib
@@ -79,7 +80,16 @@ def norm_expr(expr: str) -> str:
     return " ".join(expr.strip().strip("-").split())
 
 
-def watch_templates(evaluations: dict) -> None:
+def plain_text(rendered_input: str) -> str:
+    """
+    The text the editor shows for a line ymprint is about to render: inline
+    Markdown has already become tags (`<b>`, `<i>`, links) and entities, so
+    strip and unescape them, and collapse whitespace.
+    """
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", rendered_input)).split())
+
+
+def watch_templates(evaluations: dict, running: list) -> None:
     """
     Wraps ymprint's render_template so every `{{ }}` it renders is also
     evaluated on its own, at that moment, with the same variables: the text the
@@ -120,10 +130,14 @@ def watch_templates(evaluations: dict) -> None:
     def render_template(text, variables):
         caller = sys._getframe(1).f_code.co_name
         if "{{" in text:
-            for m in TEMPLATE.finditer(text):
+            # Text rendered while a block runs is that block's (a _p's content,
+            # a _table cell), even when it goes through convert_paragraph.
+            where = running[-1] if running else "prose" if caller in PROSE else caller
+            line = plain_text(text)
+            for pos, m in enumerate(TEMPLATE.finditer(text)):
                 expr = norm_expr(m.group(1))
                 entry = evaluate(expr, variables)
-                entry["where"] = "prose" if caller in PROSE else caller
+                entry.update(where=where, text=line, pos=pos)
                 evaluations.setdefault(expr, []).append(entry)
         return original(text, variables)
 
@@ -154,6 +168,7 @@ def main() -> None:
 
     captured: dict = {}
     blocks: list[dict] = []
+    running: list[str] = []  # the block keys being converted, innermost last
 
     def keep_context(event, context):
         captured["context"] = context
@@ -177,9 +192,11 @@ def main() -> None:
                 before = set(context["vars"].keys())
                 entry = {"key": block_key, "available": sorted(before)}
                 blocks.append(entry)
+                running.append(block_key)
                 try:
                     return _convert(block_key, block_value, context)
                 finally:
+                    running.pop()
                     entry["defined"] = sorted(n for n in set(context["vars"].keys()) - before if not n.startswith("__"))
 
             functools.update_wrapper(wrapped, convert)
@@ -189,7 +206,7 @@ def main() -> None:
 
     app.render_blocks = render_blocks
     evaluations: dict = {}
-    watch_templates(evaluations)
+    watch_templates(evaluations, running)
 
     error = None
     with tempfile.TemporaryDirectory() as tmp:

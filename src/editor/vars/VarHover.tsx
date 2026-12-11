@@ -5,7 +5,7 @@
  * a note when a name only exists further down the document.
  */
 import { useEffect, useState, type RefObject } from "react";
-import { evaluationFor, normExpr, pathsIn, resolvePath, templateAt } from "../../core/vars";
+import { evaluationFor, lineText, normExpr, pathsIn, resolvePath, templateAt, type TemplateSite } from "../../core/vars";
 import type { TemplateEval, VarInfo } from "../../host/host";
 import { getEnv } from "../store";
 
@@ -61,19 +61,27 @@ function rectOf(root: Element, start: number, end: number): DOMRect | null {
   return null;
 }
 
-/** Which occurrence of 'expr' in the page's prose this one is, in document order. */
-function occurrence(target: Element, start: number, expr: string): number {
+/** Where this `{{ }}` sits: its line's text, its place in the line, and its order in the document. */
+function siteOf(target: Element, start: number, expr: string): TemplateSite {
   const key = normExpr(expr);
-  let n = 0;
+  const own = lineText(target.textContent ?? "");
+  let nth = 0;
+  let dup = 0;
+  let pos = 0;
   for (const el of document.querySelectorAll(".page .bn-inline-content")) {
-    const RE = /\{\{([\s\S]*?)\}\}/g;
     const text = el.textContent ?? "";
-    for (let m; (m = RE.exec(text)); ) {
-      if (el === target && m.index === start) return n;
-      if (normExpr(m[1]) === key) n++;
+    const RE = /\{\{([\s\S]*?)\}\}/g;
+    if (el === target) {
+      for (let m, i = 0; (m = RE.exec(text)); i++) {
+        if (m.index === start) { pos = i; break; }
+        if (normExpr(m[1]) === key) nth++;
+      }
+      break;
     }
+    if (lineText(text) === own) dup++;
+    for (let m; (m = RE.exec(text)); ) if (normExpr(m[1]) === key) nth++;
   }
-  return n;
+  return { text: own, pos, dup, nth };
 }
 
 export function VarHover({ container, namesAt }: { container: RefObject<HTMLElement | null>; namesAt: (blockId: string | null) => Set<string> | null }) {
@@ -108,7 +116,7 @@ export function VarHover({ container, namesAt }: { container: RefObject<HTMLElem
           const name = path.split(/[.[]/)[0];
           return { path, info, later: !!info && !!here && !here.has(name) };
         });
-        const result = evaluationFor(report, t.expr, occurrence(inline, t.start, t.expr));
+        const result = evaluationFor(report, t.expr, siteOf(inline, t.start, t.expr));
         setShown({ x: rect.left, y: rect.bottom + 6, expr: t.expr, items, key, result });
       }, 250);
     };

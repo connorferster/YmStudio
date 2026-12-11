@@ -57,7 +57,11 @@ export interface TemplateEval {
   undefined?: string;
   /** Set when it can't be evaluated (a bad filter, a syntax error) */
   error?: string;
-  /** "prose" (headings, paragraphs, list items) or the ymprint function that rendered it */
+  /** "prose" (headings, paragraphs, list items), else the block that rendered it ("_p") or ymprint's function */
   where: string;
+  /** The plain text of the line it's in, as the editor shows it */
+  text?: string;
+  /** Its position among the `{{ }}` of that line, from 0 */
+  pos?: number;
 }
 

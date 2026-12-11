@@ -69,7 +69,10 @@ The hover shows what ymprint itself printed, not a re-implementation of Jinja in
 - **Capture.** During the inspection render, `content_converters.render_template` is wrapped, along with `table_block`'s copy, which imported the name itself. Each `{{ }}` in the text is evaluated *at that call*, against the same live variables, so a name reassigned later still shows its value at that point.
 - **Output and undefined.** The output comes from ymprint's own `jinja_env`, which uses `DebugUndefined`, so it is the exact PDF text. An undefined name prints as written (`{{ nope }}`), which is indistinguishable from a literal. A `StrictUndefined` overlay of the same environment, with the same filters, flags it.
 - **Errors.** A bad filter is reported. ymprint fails the whole render on one, so the report's `error` is set too.
-- **Matching the right occurrence.** Results are keyed by normalized expression (`{{- x -}}` → `x`) and kept in render order. Prose renders in document order (headings, paragraphs, list items), so the n-th `{{ M_f }}` in the editor's prose is the n-th `prose` entry: undefined above the `_hc`, 18.000 kN·m below it.
-- **Excluded from the count.** Template renders from block fields (`render_text_fields`, `_table` cells) are tagged by caller and skipped.
-- **Limit:** `_p` blocks render through `convert_paragraph`, so a `{{ }}` inside one counts as prose and can shift the count for the same expression.
+- **Matching the right occurrence.** Results are keyed by normalized expression (`{{- x -}}` → `x`). Each one also carries the plain text of its line and its position among that line's templates.
+  - The line text is ymprint's input with the tags from inline Markdown stripped and entities unescaped, so `Plain **bold {{ M_f }}** & …` matches the editor's `Plain bold {{ M_f }} & …`.
+  - The editor matches on (text, position) and tells identical lines apart by order. The same `{{ M_f }}` is undefined above the `_hc` and 18.000 kN·m below it.
+- **Block-owned text is excluded.** Each wrapped block converter pushes its key while it runs, so templates rendered inside a block are tagged with that block (`_p`, `_table` cells), even through `convert_paragraph`.
+  - *Caught:* the first version tagged by caller name alone. `_p` renders through `convert_paragraph`, so its `{{ M_f }}` counted as prose and shifted every later `{{ M_f }}` by one.
+  - Matching by text also keeps prose the editor doesn't show inline (a `_textstyle` section, an included file) from shifting anything. Counting the n-th prose occurrence is only the fallback, for reports without line text.
 - **Text typed since the last run** finds no entry. The tooltip says it hasn't been evaluated yet, and still lists the variables.

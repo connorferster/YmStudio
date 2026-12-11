@@ -113,10 +113,30 @@ describe("{{ }} results", () => {
   it("keys expressions the way the inspector does", () => {
     expect(normExpr("-  M_f   |  round(1) -")).toBe("M_f | round(1)");
   });
-  it("picks the n-th prose occurrence, skipping block fields", () => {
-    expect(evaluationFor(report, " M_f ", 0)?.undefined).toBeTruthy();
-    expect(evaluationFor(report, "M_f", 1)?.output).toBe("18.000 kN·m");
-    expect(evaluationFor(report, "M_f", 2)).toBeUndefined();
-    expect(evaluationFor(report, "span", 0)).toBeUndefined();
+  const site = (over: Partial<import("../src/core/vars").TemplateSite>) => ({ text: "", pos: 0, dup: 0, nth: 0, ...over });
+  it("falls back to the n-th prose occurrence, skipping block fields", () => {
+    expect(evaluationFor(report, " M_f ", site({ nth: 0 }))?.undefined).toBeTruthy();
+    expect(evaluationFor(report, "M_f", site({ nth: 1 }))?.output).toBe("18.000 kN·m");
+    expect(evaluationFor(report, "M_f", site({ nth: 2 }))).toBeUndefined();
+    expect(evaluationFor(report, "span", site({}))).toBeUndefined();
+  });
+  it("matches by line text and position, so a _p block can't shift it", () => {
+    const line = "Plain bold {{ M_f }} & {{ span }} then {{ M_f }} again.";
+    const r: VarReport = {
+      vars: [], blocks: [], error: null,
+      templates: {
+        M_f: [
+          { output: "0", where: "_p", text: "In a styled paragraph {{ M_f }}.", pos: 0 },
+          { output: "1", where: "prose", text: line, pos: 0 },
+          { output: "1b", where: "prose", text: line, pos: 2 },
+          { output: "2", where: "prose", text: "Later {{ M_f }}.", pos: 0 },
+          { output: "3", where: "prose", text: "Later {{ M_f }}.", pos: 0 },
+        ],
+      },
+    };
+    expect(evaluationFor(r, "M_f", site({ text: line, pos: 0 }))?.output).toBe("1");
+    expect(evaluationFor(r, "M_f", site({ text: "Plain  bold {{ M_f }} &   {{ span }} then {{ M_f }} again.", pos: 2 }))?.output).toBe("1b");
+    expect(evaluationFor(r, "M_f", site({ text: "Later {{ M_f }}.", dup: 1 }))?.output).toBe("3");
+    expect(evaluationFor(r, "M_f", site({ text: "Typed since {{ M_f }}" }))).toBeUndefined();
   });
 });

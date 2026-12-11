@@ -136,15 +136,35 @@ export function normExpr(expr: string): string {
   return expr.trim().replace(/^-+|-+$/g, "").trim().split(/\s+/).join(" ");
 }
 
+/** Where a `{{ }}` sits in the editor, to find its evaluation. */
+export interface TemplateSite {
+  /** The plain text of its line (heading, paragraph or list item) */
+  text: string;
+  /** Its position among the `{{ }}` of that line */
+  pos: number;
+  /** How many earlier lines in the document have exactly the same text */
+  dup: number;
+  /** How many earlier `{{ }}` of the same expression the document's prose has */
+  nth: number;
+}
+
+export const lineText = (t: string) => t.split(/\s+/).filter(Boolean).join(" ");
+
 /**
- * How ymprint evaluated the n-th `{{ expr }}` in the document's prose (headings,
- * paragraphs and list items, in document order, which is the order it renders
- * them). Undefined when the last inspection didn't reach it, for instance text
- * typed since, or prose after a render error.
+ * How ymprint evaluated this `{{ expr }}`. Matched by its line's text and its
+ * position in the line, so templates elsewhere (a _p block's content, a
+ * _textstyle section, an included file) can't throw the match off; identical
+ * lines are told apart by order. Without text in the report it falls back to
+ * the n-th prose occurrence. Undefined when the last inspection didn't reach
+ * it, such as text typed since, or prose after a render error.
  */
-export function evaluationFor(report: VarReport | null, expr: string, nth: number): TemplateEval | undefined {
+export function evaluationFor(report: VarReport | null, expr: string, site: TemplateSite): TemplateEval | undefined {
   const all = report?.templates?.[normExpr(expr)];
   if (!all) return undefined;
   const prose = all.filter((e) => e.where === "prose");
-  return prose[nth];
+  if (prose.some((e) => e.text !== undefined)) {
+    const text = lineText(site.text);
+    return prose.filter((e) => e.text === text && e.pos === site.pos)[site.dup];
+  }
+  return prose[site.nth];
 }
