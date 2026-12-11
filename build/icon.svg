@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10b46e"/>
+      <stop offset="1" stop-color="#05774a"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#g)"/>
+  <!-- three blocks of a document -->
+  <rect x="232" y="268" width="400" height="92" rx="30" fill="#ffffff"/>
+  <rect x="232" y="466" width="300" height="92" rx="30" fill="#ffffff" opacity=".85"/>
+  <rect x="232" y="664" width="330" height="92" rx="30" fill="#ffffff" opacity=".7"/>
+  <!-- the slash of a slash command -->
+  <path d="M792 250 L672 774" stroke="#d9ffe9" stroke-width="64" stroke-linecap="round"/>
+</svg>

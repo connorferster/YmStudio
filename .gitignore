@@ -4,3 +4,4 @@ dist-electron/
 demos/out/
 test-results/
 *.pdf
+release/

@@ -1,46 +1,120 @@
-# ymprint editor (exploration)
+# YmStudio
 
-A desktop block editor for [ymprint](https://github.com/StructuralPython/ymprint) documents,
-built on [BlockNote](https://www.blocknotejs.org/). The YAML document stays the save format;
-the editor is another way to write it.
+A desktop block editor for [ymprint](https://github.com/StructuralPython/ymprint) documents. You write in a word-processor-style editor, and the file it saves is the same ymprint YAML you'd write by hand. Press **Ctrl Enter** and the PDF appears beside the editor.
 
-- **Slash commands are ymprint blocks.** The menu is built from the document's JSON Schema
-  (`ym schema`, or the file the document's `yaml-language-server` line names), so built-ins,
-  plugins such as `_hc` and a custom application's blocks all appear without code changes.
-- **Each block gets a form** generated from its schema: types, enums, required fields,
-  descriptions. Values with no form are edited as YAML.
-- **Paste or drop an image**: it is saved next to the document in `_graphics/` and an
-  `_img` block pointing at it is inserted.
-- **Render** runs `ym convert` and shows the pages beside the editor.
+> **Early preview.** YmStudio is an exploration. It's ready to try, not yet to rely on. Please keep your documents in version control, and [report anything odd](https://github.com/connorferster/YmStudio/issues).
 
-## Layout
+<img src="build/icon.png" width="96" align="right" alt="">
 
-| Path | What |
-| --- | --- |
-| `src/core/` | Pure TypeScript, no UI: schema reading, YAML <-> editor blocks, inline Markdown |
-| `src/editor/` | React + BlockNote UI |
-| `src/host/` | The `Host` interface the UI talks to (files, schema, images, rendering) |
-| `host-node/` | The Node implementation of the host, shared by Electron and the dev server |
-| `server/dev-host.ts` | The host over HTTP, for running in a browser |
-| `electron/` | The desktop shell |
-| `demos/` | Playwright scripts that record the demo videos |
+- **Slash commands are ymprint blocks.** Type `/` for headings, lists and every block your ymprint setup has: built-ins, plugins such as `_hc`, and your own app's blocks. Each block opens as a form built from its schema.
+- **Paste anything.**
+  - A screenshot is saved to `_graphics/` and becomes an `_img` block.
+  - Cells copied from Excel become a `_table`.
+  - A calculation becomes `_hc`, and Python becomes `_py`.
+  - YAML from another ymprint document becomes its blocks.
 
-## Running
+  A wrong guess is one click to change.
+- **Variables in context.** `{{` and `$` complete your variables, including what `_py` and `_hc` blocks compute. Hovering a `{{ }}` shows what it renders to. The Variables tab lists every value, and `_vars` can be edited there or in a separate window.
+- **Tables as grids.** Edit `_table` data like a spreadsheet, and paste cells from Excel straight in.
+- **The YAML stays yours.** The YAML tab is editable, and changes there update the blocks. Prose is saved folded with `>` and code with `|`, wrapped at a width you choose.
+
+## Install
+
+### 1. Install ymprint
+
+YmStudio renders with ymprint, which is installed separately. With [uv](https://docs.astral.sh/uv/getting-started/installation/):
+
+```
+uv tool install "ymprint[hc]" --with forallpeople
+```
+
+This installs `ym`, the `_hc` block (handcalcs) and forallpeople, which the example document uses. Check it with `ym --version`. If ymprint is already installed some other way (pip, a virtual environment, a project checkout), that works too; see [Settings](#settings).
+
+### 2. Install YmStudio
+
+Download the installer for your system from the [latest release](https://github.com/connorferster/YmStudio/releases/latest).
+
+The builds aren't signed yet, so each system asks once before the first launch:
+
+| System | File | First launch |
+|---|---|---|
+| **Windows** 10/11 | `YmStudio-<version>-win-x64.exe` | SmartScreen may say "Windows protected your PC": click **More info**, then **Run anyway**. The installer is per user and needs no admin rights. |
+| **macOS**, Apple Silicon | `YmStudio-<version>-mac-arm64.dmg` | Drag YmStudio to Applications. If macOS says the app "is damaged" or "can't be opened", run `xattr -cr /Applications/YmStudio.app` in Terminal, then open it again. |
+| **macOS**, Intel | `YmStudio-<version>-mac-x64.dmg` | As above. |
+| **Linux** (any distribution) | `YmStudio-<version>-linux-x86_64.AppImage` | `chmod +x YmStudio-*.AppImage`, then run it. On Ubuntu 24.04 and later, if it exits at once, run it with `--no-sandbox`. |
+| **Debian / Ubuntu** | `ymstudio_<version>_amd64.deb` | `sudo apt install ./ymstudio_*_amd64.deb` |
+
+## Usage
+
+Start with **Help → Open example document**. It puts a sample report (variables, a data table, a hand calculation) in `Documents/YmStudio example/` and opens it.
+
+| To | Do |
+|---|---|
+| Open a document | **File → Open** (Ctrl O). Recent documents reopen on launch. |
+| Add a block | Type `/` and start typing its name: `/table`, `/img`, `/hc`… |
+| Add a heading or list | `/heading 2`, or type `## `, `- ` or `1. ` at the start of a line |
+| Insert a variable | Type `{{` in text, or `$` in a block's field |
+| See a value | Rest the pointer on a `{{ }}`, or open the **Variables** tab |
+| Paste a picture | Copy it anywhere, then Ctrl V. It's saved in `_graphics/` next to the document. Dropping image files works too. |
+| Paste a table | Copy cells in Excel or Google Sheets, then Ctrl V in the document or into a table's grid |
+| Edit the YAML | **YAML** tab: type, and the blocks follow when the YAML is valid |
+| Save | Ctrl S |
+| Render the PDF | Ctrl Enter, or **Render PDF**. It saves, runs `ym convert`, and shows the PDF in the **PDF** tab. |
+
+Ctrl is Cmd on macOS.
+
+### Settings
+
+**File → Settings** (Ctrl ,) shows which `ym` and which Python YmStudio found, and whether they work.
+
+YmStudio looks for `ym` on your PATH and in the usual install folders (`~/.local/bin`, Homebrew, uv's tool folder). If it can't find it, or you want a different one, set it there:
+
+- the path to `ym`, for example `C:\Users\you\.venvs\eng\Scripts\ym.exe`;
+- or a command line, for example `uv run --project ~/code/ymprint ym`.
+
+The Python is used to show your document's variables. It's normally worked out from `ym`.
+
+### What gets saved
+
+YmStudio writes the YAML the way ymprint reads it:
+
+- a key that isn't a block becomes a heading, and its nesting level is the heading level;
+- strings are paragraphs, and `**bold**`, `*italic*`, `` `code` `` and links become formatting;
+- `_ul` and `_ol` are lists;
+- `_doc`, `_style` and the other front matter are kept as written.
+
+Two differences from hand-written YAML:
+
+- **Formatting is normalized.** Comments other than the `yaml-language-server` schema line aren't kept yet, and indentation and line wrapping are YmStudio's own.
+- **Anything without a form is kept.** A block YmStudio has no form for, an `_include` for example, becomes a YAML card, so nothing is lost.
+
+## Develop
+
+Requires Node 26 and a ymprint checkout or install.
 
 ```bash
 npm install
-# ymprint from a checkout beside this repo; forallpeople for the demo's _hc block
+# ymprint from a checkout beside this repo, with forallpeople for the example's _py block
 export YM_CMD="uv run --project ../ymprint --with forallpeople ym"
-export YM_PYTHON="uv run --project ../ymprint python"   # PyMuPDF, for page previews
-YM_DOC=examples/demo/report.yml npm run dev               # http://127.0.0.1:5173
-npm test
+YM_DOC=examples/demo/report.yml npm run dev    # the editor in a browser: http://127.0.0.1:5173
+npm run electron -- examples/demo/report.yml   # the desktop app
+npm test                                       # unit tests
+npm run dist                                   # installers for this system, in release/
 ```
 
-## Desktop app
+The browser version's local server (`server/dev-host.ts`) reads and writes any path it's given. It listens on 127.0.0.1 only and must not be exposed to a network.
 
-```bash
-npm run electron -- examples/demo/report.yml
-```
+| Path | What's there |
+| --- | --- |
+| `src/core/` | Plain TypeScript, no UI: the schema, YAML ↔ blocks, inline Markdown, grids, paste rules, variables |
+| `src/editor/` | The React and BlockNote UI |
+| `host-node/` | Files, schema, images, rendering and the variable inspector (`inspect_vars.py`), shared by the app and the dev server |
+| `electron/` | The desktop app |
+| `demos/` | Playwright scripts that record the demo videos and check the hover |
+| `Dev Notes/` | Notes on the tricky problems and the choices made |
 
-The window's File menu opens documents (Ctrl O) and remembers recent ones. Images and the
-PDF are served to the page over a `ymasset://` scheme rather than `file://`.
+Releases: push a version tag (`git tag v0.1.1 && git push --tags`). The [Build workflow](.github/workflows/build.yml) tests, builds the installers on Windows, macOS and Linux, opens each packaged app on the example document as a smoke test, and publishes them to a GitHub Release. Every push to `main` also builds the installers, as downloadable workflow artifacts.
+
+## License
+
+[Apache License 2.0](LICENSE). Copyright 2026 Connor Ferster.

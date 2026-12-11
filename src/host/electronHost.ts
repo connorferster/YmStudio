@@ -11,7 +11,14 @@ export interface YmBridge {
   render(doc: string): Promise<any>;
   vars(doc: string, text: string): Promise<any>;
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
+  settingsGet(): Promise<SettingsState>;
+  settingsSet(s: { ymCommand?: string; ymPython?: string }): Promise<SettingsState>;
   onMenu(fn: (action: string) => void): void;
+}
+
+export interface SettingsState {
+  settings: { ymCommand?: string; ymPython?: string };
+  detected: { ym: string; python: string; version: string | null; error: string | null };
 }
 
 declare global {

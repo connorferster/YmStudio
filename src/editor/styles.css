@@ -210,3 +210,15 @@ kbd { font-size: 11px; opacity: .7; }
 .var-hover .vh-warn code { font-size: 12px; }
 .var-hover .vh-note { color: var(--mute); font-size: 12.5px; }
 .var-hover > .vh-meta { color: var(--mute); font-size: 12px; }
+
+/* settings window */
+.settings-window { padding: 22px 26px; max-width: 640px; margin: 0 auto; background: #fff; min-height: 100%; font-size: 14px; }
+.settings-window h1 { font: 600 22px Inter, sans-serif; margin: 0 0 6px; }
+.settings-window label { display: grid; gap: 4px; margin: 16px 0; }
+.settings-window label span { font-weight: 600; }
+.settings-window input { font: 13px "JetBrains Mono", monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 5px; }
+.settings-window small { color: var(--mute); }
+.settings-actions button { font: 600 14px Inter, sans-serif; padding: 7px 14px; border-radius: 6px; border: 0; background: var(--accent); color: #fff; cursor: pointer; }
+.detected { margin-top: 18px; padding: 12px 14px; border-radius: 7px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.detected.ok { background: #eaf7ef; }
+.detected.bad { background: #fdecea; color: #8c1d18; }

@@ -1,11 +1,13 @@
 /**
- * The desktop app: one window per document, the editor UI from dist/ (or the
- * Vite dev server), and the host functions over IPC.
+ * YmStudio, the desktop app: one window per document, the editor UI from dist/
+ * (or the Vite dev server), and the host functions over IPC.
  *
  *   npm run electron -- path/to/report.yml
+ *   YmStudio --smoke path/to/report.yml    (CI: open, check the editor loaded, quit)
  */
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
@@ -29,13 +31,44 @@ function remember(path: string) {
   app.addRecentDocument(path);
 }
 
+// --- settings: where ymprint is ---------------------------------------------------
+const settingsFile = () => join(app.getPath("userData"), "settings.json");
+function readSettings(): fsHost.ToolSettings {
+  try {
+    return JSON.parse(readFileSync(settingsFile(), "utf8"));
+  } catch {
+    return {};
+  }
+}
+function writeSettings(s: fsHost.ToolSettings) {
+  writeFileSync(settingsFile(), JSON.stringify(s, null, 2));
+  fsHost.configureTools(s);
+}
+
+/** What the app would run, and whether it works: shown in the Settings window. */
+function detect(): Promise<{ ym: string; python: string; version: string | null; error: string | null }> {
+  const ym = fsHost.ymCommand();
+  const python = fsHost.pythonCommand();
+  return new Promise((done) => {
+    execFile(ym[0], [...ym.slice(1), "--version"], { timeout: 30_000 }, (err, stdout, stderr) => {
+      done({
+        ym: ym.join(" "),
+        python: python.join(" "),
+        version: err ? null : (stdout || stderr).trim(),
+        error: err ? ((err as any).code === "ENOENT" ? "Not found." : String(stderr || err.message).trim().split("\n").pop()!) : null,
+      });
+    });
+  });
+}
+
+const smoke = process.argv.includes("--smoke");
 const docArg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => /\.ya?ml$/i.test(a));
 
 function createWindow(doc?: string) {
   const win = new BrowserWindow({
     width: 1440,
     height: 920,
-    title: "ymprint editor",
+    title: "YmStudio",
     webPreferences: {
       preload: join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -48,13 +81,71 @@ function createWindow(doc?: string) {
   win.webContents.setWindowOpenHandler(({ url }) => {
     // The editor's own views (the variables window) open as app windows.
     const own = url.startsWith("file://") || (process.env.YM_DEV_URL && url.startsWith(process.env.YM_DEV_URL));
-    if (own) return { action: "allow", overrideBrowserWindowOptions: { width: 640, height: 760, title: "Variables" } };
+    if (own) return { action: "allow", overrideBrowserWindowOptions: { width: 640, height: 760, title: "YmStudio" } };
     shell.openExternal(url);
     return { action: "deny" };
   });
   if (process.env.YM_DEV_URL) win.loadURL(process.env.YM_DEV_URL);
   else win.loadFile(join(__dirname, "../dist/index.html"));
   return win;
+}
+
+/**
+ * The bundled example (a footbridge report with variables, a data table and a
+ * hand calculation), copied to Documents the first time so it can be edited
+ * and rendered: the install folder may be read-only.
+ */
+function openExample() {
+  const source = app.isPackaged ? join(process.resourcesPath, "examples", "demo") : join(__dirname, "..", "examples", "demo");
+  const dest = join(app.getPath("documents"), "YmStudio example");
+  if (!existsSync(join(dest, "report.yml"))) cpSync(source, dest, { recursive: true });
+  createWindow(join(dest, "report.yml"));
+}
+
+let settingsWin: BrowserWindow | null = null;
+function openSettings() {
+  if (settingsWin && !settingsWin.isDestroyed()) return settingsWin.focus();
+  settingsWin = new BrowserWindow({
+    width: 680,
+    height: 520,
+    title: "YmStudio settings",
+    webPreferences: { preload: join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true },
+  });
+  if (process.env.YM_DEV_URL) settingsWin.loadURL(`${process.env.YM_DEV_URL}?view=settings`);
+  else settingsWin.loadFile(join(__dirname, "../dist/index.html"), { query: { view: "settings" } });
+}
+
+/**
+ * CI's check that a packaged app works: the window opens, the page and the
+ * preload load, the document opens over IPC and the editor shows its blocks.
+ */
+function runSmoke(win: BrowserWindow) {
+  const fail = (why: string) => {
+    console.error(`SMOKE FAIL: ${why}`);
+    app.exit(1);
+  };
+  const timer = setTimeout(() => fail("timed out after 90 s"), 90_000);
+  win.webContents.on("render-process-gone", (_e, d) => fail(`renderer gone: ${d.reason}`));
+  win.webContents.on("console-message", (e: any) => {
+    const level = e.level ?? e.params?.level;
+    if (level === "error" || level === 3) console.error(`renderer: ${e.message ?? e.params?.message}`);
+  });
+  win.webContents.once("did-finish-load", async () => {
+    for (let i = 0; i < 120; i++) {
+      const state = await win.webContents.executeJavaScript(
+        `({ bridge: !!window.ymBridge, blocks: document.querySelectorAll(".bn-block-content").length,
+            cards: document.querySelectorAll(".ym-card").length, status: document.querySelector(".status")?.textContent ?? "" })`,
+      );
+      if (state.blocks > 0) {
+        clearTimeout(timer);
+        console.log(`SMOKE OK: ${state.blocks} blocks, ${state.cards} block cards; status "${state.status}"`);
+        app.exit(state.bridge ? 0 : 1);
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    fail("the editor never showed the document");
+  });
 }
 
 function handle<A extends unknown[], R>(name: string, fn: (...args: A) => Promise<R> | R) {
@@ -84,15 +175,29 @@ handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
 );
 handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
+handle("settings-get", async () => ({ settings: readSettings(), detected: await detect() }));
+handle("settings-set", async (s: fsHost.ToolSettings) => {
+  writeSettings(s);
+  return { settings: readSettings(), detected: await detect() };
+});
 handle("render", async (doc: string) => {
-  const pagesDir = join(app.getPath("temp"), "ymprint-editor-pages", String(Date.now()));
+  const pagesDir = join(app.getPath("temp"), "ymstudio-pages", String(Date.now()));
   const r = await fsHost.renderPdf(doc, pagesDir);
   if (!r.ok) return r;
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}`;
   return { ok: true, log: r.log, ms: r.ms, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
 
+// macOS: a document opened from the Finder or dropped on the Dock icon.
+let pendingOpen: string | null = null;
+app.on("open-file", (e, path) => {
+  e.preventDefault();
+  if (app.isReady()) createWindow(path);
+  else pendingOpen = path;
+});
+
 app.whenReady().then(() => {
+  fsHost.configureTools(readSettings());
   protocol.handle("ymasset", (req) => {
     const u = new URL(req.url);
     const path = u.searchParams.get("path") ?? fsHost.assetPath(u.searchParams.get("doc")!, u.searchParams.get("source")!);
@@ -107,15 +212,27 @@ app.whenReady().then(() => {
           { label: "Open…", accelerator: "CmdOrCtrl+O", click: () => BrowserWindow.getFocusedWindow()?.webContents.send("ym:menu", "open") },
           { label: "New window", accelerator: "CmdOrCtrl+Shift+N", click: () => createWindow() },
           { type: "separator" },
+          { label: "Settings…", accelerator: "CmdOrCtrl+,", click: openSettings },
+          { type: "separator" },
           { role: process.platform === "darwin" ? "close" : "quit" },
         ],
       },
       { role: "editMenu" },
       { role: "viewMenu" },
       { role: "windowMenu" },
+      {
+        role: "help",
+        submenu: [
+          { label: "Open example document", click: openExample },
+          { type: "separator" },
+          { label: "YmStudio on GitHub", click: () => shell.openExternal("https://github.com/connorferster/YmStudio") },
+          { label: "ymprint documentation", click: () => shell.openExternal("https://github.com/StructuralPython/ymprint") },
+        ],
+      },
     ]),
   );
-  createWindow(docArg);
+  const win = createWindow(pendingOpen ?? docArg);
+  if (smoke) runSmoke(win);
   app.on("activate", () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });
 

@@ -1,0 +1,18 @@
+An early build of YmStudio for trying out. Expect rough edges, and please report what you find in [Issues](https://github.com/connorferster/YmStudio/issues).
+
+**Before you start:** YmStudio renders with [ymprint](https://github.com/StructuralPython/ymprint), installed separately:
+
+```
+uv tool install "ymprint[hc]" --with forallpeople
+```
+
+**Download** the file for your system below:
+
+| System | File |
+|---|---|
+| Windows 10/11 | `YmStudio-…-win-x64.exe` |
+| macOS, Apple Silicon (M1 and later) | `YmStudio-…-mac-arm64.dmg` |
+| macOS, Intel | `YmStudio-…-mac-x64.dmg` |
+| Linux | `YmStudio-…-linux-x86_64.AppImage`, or the `.deb` for Debian and Ubuntu |
+
+These builds aren't signed yet, so your system will warn on first launch. The [README](https://github.com/connorferster/YmStudio#install) has the one-time steps for each system.

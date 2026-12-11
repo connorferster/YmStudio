@@ -13,20 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
 
-/** The command that runs ymprint, e.g. "ym" or "uv run --project ~/ymprint ym". */
-export function ymCommand(): string[] {
-  return (process.env.YM_CMD ?? "ym").split(/\s+/).filter(Boolean);
-}
-
-/**
- * The Python that ymprint renders with: YM_PYTHON, or YM_CMD with its last word
- * ("ym") swapped for "python", so `uv run --project ../ymprint ym` just works.
- */
-export function pythonCommand(): string[] {
-  if (process.env.YM_PYTHON) return process.env.YM_PYTHON.split(/\s+/).filter(Boolean);
-  const ym = ymCommand();
-  return ym.length > 1 ? [...ym.slice(0, -1), "python"] : ["python3"];
-}
+export { configureTools, pythonCommand, which, ymCommand, type ToolSettings } from "./tools";
+import { explainSpawnError, INSTALL_HINT, pythonCommand, ymCommand } from "./tools";
 
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
@@ -60,7 +48,9 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
     if (dirname(dir) === dir) break;
   }
   const [cmd, ...args] = ymCommand();
-  const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)) });
+  const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)) }).catch((e) => {
+    throw explainSpawnError(e, "ymprint's `ym` command, needed to read the block schema,");
+  });
   return { schema: JSON.parse(stdout), from: `${ymCommand().join(" ")} schema` };
 }
 
@@ -137,7 +127,8 @@ export async function renderPdf(docPath: string, pagesDir?: string) {
     });
     log = (r.stdout + r.stderr).trim();
   } catch (e: any) {
-    return { ok: false as const, log: String(e.stderr || e.stdout || e.message).trim(), ms: Date.now() - started };
+    const log = e?.code === "ENOENT" ? `ymprint's \`ym\` command wasn't found (tried: ${cmd}).\n\n${INSTALL_HINT}` : String(e.stderr || e.stdout || e.message).trim();
+    return { ok: false as const, log, ms: Date.now() - started };
   }
   let pages: string[] = [];
   if (pagesDir) {
@@ -146,7 +137,7 @@ export async function renderPdf(docPath: string, pagesDir?: string) {
       "import sys,fitz\nd=fitz.open(sys.argv[1])\nfor i,p in enumerate(d):\n" +
       " p.get_pixmap(dpi=110).save(f'{sys.argv[2]}/page-{i+1}.png')\nprint(len(d))";
     try {
-      const py = (process.env.YM_PYTHON ?? "python3").split(/\s+/);
+      const py = pythonCommand();
       const r = await run(py[0], [...py.slice(1), "-c", script, dest, pagesDir]);
       const n = Number(r.stdout.trim());
       pages = Array.from({ length: n }, (_, i) => join(pagesDir, `page-${i + 1}.png`));
@@ -167,7 +158,12 @@ export function relativeTo(docPath: string, file: string) {
  * inspect_vars.py.
  */
 export function inspectVars(docPath: string, text: string): Promise<unknown> {
-  const script = [join(here, "inspect_vars.py"), join(here, "../host-node/inspect_vars.py")].find((p) => existsSync(p))!;
+  // In a packaged app the script is unpacked beside app.asar, where Python can read it.
+  const script = [
+    join(here.replace(/app\.asar(?=[\\/]|$)/, "app.asar.unpacked"), "inspect_vars.py"),
+    join(here, "inspect_vars.py"),
+    join(here, "../host-node/inspect_vars.py"),
+  ].find((p) => existsSync(p))!;
   const [cmd, ...args] = pythonCommand();
   return new Promise((resolvePromise, reject) => {
     const child = spawn(cmd, [...args, script, resolve(docPath), "--stdin"], { cwd: dirname(resolve(docPath)) });
@@ -175,7 +171,7 @@ export function inspectVars(docPath: string, text: string): Promise<unknown> {
     let err = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (err += d));
-    child.on("error", reject);
+    child.on("error", (e) => reject(explainSpawnError(e, `ymprint's Python (${cmd})`)));
     child.on("close", (code) => {
       try {
         resolvePromise(JSON.parse(out));
