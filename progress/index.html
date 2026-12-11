@@ -85,7 +85,7 @@ li{margin-bottom:6px;max-width:66ch}
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>95 / 95</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>97 / 97</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
@@ -164,16 +164,17 @@ li{margin-bottom:6px;max-width:66ch}
         <p>I tried three ways to use that report. All three are built:</p>
         <div class="scroll"><table class="compare">
           <tbody>
-            <tr><td>Inline</td><td><code>{{</code> in prose and <code>$</code> in block fields complete names and paths (<code>$members[0].size</code>). Each suggestion shows its value, and a field holding a <code>$var</code> shows what it resolves to. This is the one you'd use most.</td></tr>
+            <tr><td>Inline</td><td><code>{{</code> in prose and <code>$</code> in block fields complete names and paths (<code>$members[0].size</code>). Each suggestion shows its value, and a field holding a <code>$var</code> shows what it resolves to. Resting the pointer on a <code>{{ }}</code> in prose shows its value, and warns when the name is only made further down or not at all. This is the one you'd use most.</td></tr>
             <tr><td>Inspector</td><td>The Variables tab lists every variable with its value and source (<code>_vars</code>, data, <code>_py</code>, <code>_hc</code>), and you can unfold lists and mappings. <b>At cursor</b> hides names that don't exist yet where the cursor is. Clicking a name inserts it.</td></tr>
             <tr><td>Separate window</td><td>The <code>_vars</code> table pops out into its own window that stays in sync with the editor, for a second screen. Values are YAML, so <code>6</code> stays a number and <code>[pin, roller]</code> is a list.</td></tr>
           </tbody>
         </table></div>
-        <p><b>My take:</b> inline plus the docked tab cover most of the need. The pop-out window helps when <code>_vars</code> are the inputs being tuned. In Electron it opens as a real child window, which isn't tried yet because there's no display here. Not done: values on hover over <code>{{ }}</code> in prose.</p>
+        <p><b>My take:</b> inline plus the docked tab cover most of the need. The pop-out window helps when <code>_vars</code> are the inputs being tuned. In Electron it opens as a real child window, which isn't tried yet because there's no display here.</p>
       </div>
       <div>
         <video src="media/vars.webm" autoplay muted loop playsinline controls></video>
         <figure style="margin-top:14px"><img src="media/vars-window.png" alt="The _vars editor in its own window: four variables with names, YAML values and types" width="640" height="760" style="max-width:340px"><figcaption>The <code>_vars</code> editor popped out into its own window.</figcaption></figure>
+        <figure style="margin-top:14px"><img src="media/hover-later.png" alt="A tooltip over {{ M_f }} in a paragraph: 18.000 kN·m, made by _hc, with a warning that it is not defined yet at this point" width="560" height="200"><figcaption>Hovering <code>{{ M_f }}</code> in a paragraph above the <code>_hc</code> that defines it (added Dec 11).</figcaption></figure>
       </div>
     </div></div>
 
