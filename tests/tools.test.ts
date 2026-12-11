@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { configureTools, pythonCommand, which, ymCommand } from "../host-node/tools";
+import { configureTools, pythonCommand, pythonsInLauncher, which, ymCommand } from "../host-node/tools";
 
 const saved = { PATH: process.env.PATH, YM_CMD: process.env.YM_CMD, YM_PYTHON: process.env.YM_PYTHON, HOME: process.env.HOME };
 afterEach(() => {
@@ -54,5 +54,31 @@ describe.skipIf(process.platform === "win32")("finding ymprint", () => {
     expect(pythonCommand().at(-1)).toBe("python");
     process.env.YM_CMD = "custom ym";
     expect(ymCommand()).toEqual(["custom", "ym"]);
+  });
+});
+
+describe("the Python inside a Windows launcher exe", () => {
+  const PY = "C:\\Users\\connor\\AppData\\Roaming\\uv\\data\\tools\\ymprint\\Scripts\\python.exe";
+  const junk = (n: number) => Buffer.from(Array.from({ length: n }, (_, i) => (i * 37 + 11) % 256));
+
+  it("reads uv's UV_PYTHON_PATH resource (UTF-8)", () => {
+    const exe = Buffer.concat([Buffer.from("MZ"), junk(4000), Buffer.from("UV_PYTHON_PATH", "utf16le"), junk(64), Buffer.from(PY, "utf8"), junk(200)]);
+    expect(pythonsInLauncher(exe)[0]).toBe(PY);
+  });
+
+  it("reads a pip launcher's #! line", () => {
+    const exe = Buffer.concat([Buffer.from("MZ"), junk(3000), Buffer.from("#!C:\\Python312\\python.exe\r\n", "utf8"), Buffer.from("PK\x03\x04"), junk(100)]);
+    expect(pythonsInLauncher(exe)).toContain("C:\\Python312\\python.exe");
+  });
+
+  it("reads a UTF-16 path, and a user name with accents", () => {
+    const p = "C:\\Users\\Zoë\\venv\\Scripts\\python.exe";
+    expect(pythonsInLauncher(Buffer.concat([junk(501), Buffer.from(p, "utf16le"), junk(10)]))).toContain(p);
+    expect(pythonsInLauncher(Buffer.concat([junk(500), Buffer.from(p, "utf8"), junk(10)]))).toContain(p);
+  });
+
+  it("skips junk that looks like a drive letter", () => {
+    const exe = Buffer.concat([Buffer.from("x Q:\\ab"), Buffer.from(PY, "utf8")]);
+    expect(pythonsInLauncher(exe)).toContain(PY);
   });
 });

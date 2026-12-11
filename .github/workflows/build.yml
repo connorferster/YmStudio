@@ -28,6 +28,36 @@ jobs:
       - run: npm run typecheck
       - run: npm test
 
+  # Finds ymprint after a plain `uv tool install`, as a user's machine has it.
+  find-ymprint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Install uv the way its docs say (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: irm https://astral.sh/uv/install.ps1 | iex
+      - name: Install uv the way its docs say (Linux)
+        if: runner.os != 'Windows'
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: uv tool install ymprint
+        shell: bash
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          uv tool install ymprint
+          uv tool dir
+      - name: Find ym and its Python like the app
+        run: npx tsx scripts/check-tools.ts
+
   package:
     needs: test
     if: github.event_name != 'pull_request'

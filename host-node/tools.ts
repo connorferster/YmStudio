@@ -10,6 +10,7 @@
  *   2. the user's settings (the Settings window)
  *   3. `ym` on PATH, then in the usual install folders
  */
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -34,7 +35,11 @@ function extraDirs(): string[] {
   const dirs = [join(home, ".local", "bin")];
   if (isWin) {
     const appdata = process.env.APPDATA ?? join(home, "AppData", "Roaming");
-    dirs.push(join(appdata, "uv", "tools", "ymprint", "Scripts"), join(appdata, "Python", "Scripts"));
+    dirs.push(
+      join(appdata, "uv", "data", "tools", "ymprint", "Scripts"),
+      join(appdata, "uv", "tools", "ymprint", "Scripts"),
+      join(appdata, "Python", "Scripts"),
+    );
   } else {
     dirs.push("/opt/homebrew/bin", "/usr/local/bin", join(home, ".cargo", "bin"));
   }
@@ -92,7 +97,16 @@ export function pythonCommand(): string[] {
 function pythonOf(ymPath: string): string | null {
   if (isWin) {
     const p = join(dirname(ymPath), "python.exe");
-    return existsSync(p) ? p : null;
+    if (existsSync(p)) return p;
+    // uv's ~/.local/bin/ym.exe is a launcher that keeps its Python's path inside
+    // the exe (a UV_PYTHON_PATH resource); pip's launchers keep a #! line there.
+    try {
+      const found = pythonsInLauncher(readFileSync(ymPath)).find((c) => existsSync(c));
+      if (found) return found;
+    } catch {
+      /* unreadable */
+    }
+    return null;
   }
   try {
     const first = readFileSync(ymPath, "utf8").slice(0, 400).split("\n")[0];
@@ -104,15 +118,54 @@ function pythonOf(ymPath: string): string | null {
   return null;
 }
 
-function uvToolPython(): string | null {
+/**
+ * Windows python.exe paths stored in a launcher exe's bytes (UTF-8 or UTF-16),
+ * most likely first: the payload sits at the end, after the launcher's own strings.
+ */
+export function pythonsInLauncher(bytes: Uint8Array): string[] {
+  const PATH = /[A-Za-z]:[\\/][^\x00-\x1f"<>|?*]{0,400}?[\\/]pythonw?(?:\d+(?:\.\d+)?)?\.exe/gi;
+  const buf = Buffer.from(bytes);
+  const decoded: [string, (t: string) => string][] = [
+    [buf.toString("latin1"), (t) => Buffer.from(t, "latin1").toString("utf8")],
+    [buf.toString("utf16le"), (t) => t],
+    [buf.subarray(1).toString("utf16le"), (t) => t],
+  ];
+  const out: string[] = [];
+  for (const [text, fix] of decoded) {
+    for (const m of [...text.matchAll(PATH)].reverse()) {
+      // Junk before the real path can look like a drive letter: try each "X:\" start.
+      const starts = [...m[0].matchAll(/[A-Za-z]:[\\/]/g)].map((d) => d.index!).reverse();
+      for (const i of starts) out.push(fix(m[0].slice(i)));
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** Where `uv tool install` keeps its tools: UV_TOOL_DIR, the usual folders, then `uv tool dir`. */
+function uvToolRoots(): string[] {
   const home = homedir();
+  const appdata = process.env.APPDATA ?? join(home, "AppData", "Roaming");
   const roots = [
     process.env.UV_TOOL_DIR,
-    isWin ? join(process.env.APPDATA ?? join(home, "AppData", "Roaming"), "uv", "tools") : join(process.env.XDG_DATA_HOME ?? join(home, ".local", "share"), "uv", "tools"),
+    ...(isWin
+      ? [join(appdata, "uv", "data", "tools"), join(appdata, "uv", "tools")]
+      : [join(process.env.XDG_DATA_HOME ?? join(home, ".local", "share"), "uv", "tools"), join(home, "Library", "Application Support", "uv", "tools")]),
   ].filter(Boolean) as string[];
-  for (const r of roots) {
-    const p = isWin ? join(r, "ymprint", "Scripts", "python.exe") : join(r, "ymprint", "bin", "python");
-    if (existsSync(p)) return p;
+  return roots;
+}
+
+function uvToolPython(): string | null {
+  const inRoot = (r: string) => (isWin ? join(r, "ymprint", "Scripts", "python.exe") : join(r, "ymprint", "bin", "python"));
+  for (const r of uvToolRoots()) if (existsSync(inRoot(r))) return inRoot(r);
+  // Ask uv itself, if it can be found.
+  const uv = which("uv");
+  if (uv) {
+    try {
+      const r = execFileSync(uv, ["tool", "dir"], { encoding: "utf8", timeout: 5000, windowsHide: true }).trim();
+      if (r && existsSync(inRoot(r))) return inRoot(r);
+    } catch {
+      /* no uv, or it failed */
+    }
   }
   return null;
 }
