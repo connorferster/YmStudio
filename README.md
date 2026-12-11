@@ -53,6 +53,9 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Open a document | **File → Open** (Ctrl O). Recent documents reopen on launch. |
 | Add a block | Type `/` and start typing its name: `/table`, `/img`, `/hc`… |
 | Add a heading or list | `/heading 2`, or type `## `, `- ` or `1. ` at the start of a line |
+| Write a block's code | After `/hc`, `/py` or `/beam` the cursor is in the code. Tab indents, Shift Tab outdents, Esc leaves the block; arrow onto a block and press Enter to go back in. |
+| Set a block's other fields | Ctrl . (the toolbar's **Block UI** menu picks how they're shown) |
+| Fill in a beam | In `/beam`'s YAML, keys and values from the schema are offered as you type; Enter or Tab takes one, Ctrl Space opens the list |
 | Insert a variable | Type `{{` in text, or `$` in a block's field |
 | See a value | Rest the pointer on a `{{ }}`, or open the **Variables** tab |
 | Paste a picture | Copy it anywhere, then Ctrl V. It's saved in `_graphics/` next to the document. Dropping image files works too. |

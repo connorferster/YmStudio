@@ -106,14 +106,14 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 5: keyboard-first blocks, for review</span>
+    <span class="status">Milestone 5: keyboard-first blocks, in v0.1.4</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>111 / 111</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>125 / 125</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
@@ -257,6 +257,28 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
 
   <div class="pick"><p><b>My pick: B, with A as its fallback.</b> B gets you to any field fastest by keyboard, which is the goal. Pressing <kbd>Ctrl .</kbd> twice could open A's drawer for browsing everything a block offers. C is the better fit if you mostly write with the PDF closed.</p></div>
 
+  <div class="pick"><p><b>Your verdict:</b> B, and C is dropped: it takes your eyes out of the block and your mind out of the flow. For nested values, such as <code>_beam</code>'s beam, you chose schema-aware completion in the YAML code field over a nested palette. It's built below.</p></div>
+
+  <article class="concept" id="completion" style="margin-top:26px">
+    <video src="media/beam-complete.webm" autoplay muted loop playsinline controls></video>
+    <div>
+      <h3><span class="letter">✓</span>Schema-aware completion in YAML fields</h3>
+      <p>Typing in <code>_beam</code>'s <code>beam</code> offers the keys and values the beamz9000 schema allows where the cursor is, with each one's description beside the list. It follows nesting: inside <code>loads:</code> a new <code>- </code> offers point, moment, dist and pressure, and below <code>- point:</code> the point load's own fields. Keys already written aren't offered again, and aliases are left out.</p>
+      <dl><dt>typing</dt><dd>the list opens on a new line, or as you type a word</dd><dt><kbd>Enter</kbd> or <kbd>Tab</kbd></dt><dd>take the highlighted item; Tab still indents when no list is open</dd><dt><kbd>Ctrl Space</kbd></dt><dd>open the list anywhere</dd><dt><kbd>Esc</kbd></dt><dd>close the list; again to leave the block</dd></dl>
+      <ul class="pros"><li>Picking a key writes it the way it's used: <code>spans: </code> on the line, <code>loads:</code> opening a <code>- </code> list, <code>display:</code> an indented mapping. Then the list opens again for what goes next.</li><li>The cursor's place is read from indentation, so it works while the YAML is half-typed.</li></ul>
+      <ul class="cons"><li>Some fields have several names (<code>p</code>, <code>mag</code>, <code>magnitude</code>), and all are offered. The schema doesn't mark which is preferred.</li></ul>
+    </div>
+    <form class="feedback" data-topic="schema-aware completion" id="fb-completion">
+      <label for="t-completion">Your comments on schema-aware completion</label>
+      <textarea id="t-completion" placeholder="What works, what doesn't, what to change…"></textarea>
+      <div class="row">
+        <button type="submit" class="primary">Post comment</button>
+        <button type="button" class="ask" disabled>Send to Claude</button>
+        <span class="note" aria-live="polite">Posted comments appear in this page's comments, pinned here.</span>
+      </div>
+    </form>
+  </article>
+
   <div class="proposal" id="proposal">
     <div>
       <h3>Proposed ymprint convention: <code>source</code> is always code</h3>
@@ -287,6 +309,11 @@ kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-
   <h2>Log</h2>
   <div class="log">
     <div class="set"><h3>Set 4 · Keyboard-first blocks</h3><span>three concepts for review, and a fix from the AppImage</span></div>
+
+    <div class="entry"><div class="when">Dec 11<span>completion</span></div><div>
+      <p><b>Schema-aware completion in YAML code fields</b>, from your comment on B about navigating the beam schema. It reads the field's JSON schema and pools every branch that could apply (ymprint's schemas branch a lot: <code>$var</code> wrappers, list-or-mapping, short forms). The cursor's place comes from indentation rather than a parse, since half-typed YAML often doesn't parse. 14 tests run against the real <code>_beam</code> schema.</p>
+      <p class="muted">The demo document carries its own <code>ym.schema.json</code>, written without beamz9000, so <code>/beam</code> wasn't in its slash menu at first. The clip uses a schema written with beamz9000 installed.</p>
+    </div></div>
 
     <div class="entry"><div class="when">Dec 11<span>block UI</span></div><div>
       <p><b>The three block UI concepts</b> above are built and working, with a shared base: the source as a code editor, the cursor starting there, and <kbd>Esc</kbd> to leave. The toolbar's Block UI menu switches between them. They aren't released yet.</p>

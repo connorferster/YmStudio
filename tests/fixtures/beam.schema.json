@@ -1,0 +1,1798 @@
+{
+ "$defs": {
+  "block_beam": {
+   "title": "BeamBlock",
+   "description": "The data under a `_beam` key.",
+   "if": {
+    "type": "string",
+    "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+    "description": "A $variable reference (or a path into one: $beam.span)."
+   },
+   "then": true,
+   "else": {
+    "additionalProperties": false,
+    "properties": {
+     "scheme": {
+      "title": "Scheme",
+      "description": "A scheme file, relative to the document. Live mode re-renders when it changes.",
+      "default": null,
+      "if": {
+       "type": "null"
+      },
+      "then": true,
+      "else": {
+       "type": "string"
+      }
+     },
+     "beam": {
+      "default": null,
+      "description": "With `scheme`: the id of the beam to draw (needed when the file has several). Without it: the beam itself, as a mapping of BEAM KEYS, or a Beam, BeamSpec or one-beam Scheme passed as a $var.",
+      "else": {
+       "type": "string"
+      },
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "additionalProperties": false,
+       "properties": {
+        "spans": {
+         "description": "Span lengths, left to right.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "items": {
+           "description": "A number, or a quantity such as 4.5 m.",
+           "type": [
+            "number",
+            "string"
+           ]
+          },
+          "minItems": 1,
+          "type": "array"
+         }
+        },
+        "cantilever": {
+         "description": "Ends that are free.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "enum": [
+           "left",
+           "right",
+           "both",
+           null
+          ]
+         }
+        },
+        "e": {
+         "description": "Modulus of elasticity, e.g. 200 GPa.",
+         "type": [
+          "number",
+          "string",
+          "null"
+         ]
+        },
+        "i": {
+         "description": "Second moment of area, e.g. 300e6 mm**4.",
+         "type": [
+          "number",
+          "string",
+          "null"
+         ]
+        },
+        "ei": {
+         "description": "Flexural stiffness, instead of e and i.",
+         "type": [
+          "number",
+          "string",
+          "null"
+         ]
+        },
+        "depth": {
+         "description": "Draws the beam as a rectangle to scale.",
+         "type": [
+          "number",
+          "string",
+          "null"
+         ]
+        },
+        "supports": {
+         "description": "One per node, or {node index: support} for the nodes that differ.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "else": {
+           "additionalProperties": {
+            "description": "pin, roller, fixed, free, spring or rotational_spring; a spring may take a stiffness: {spring: 12 kN/mm}.",
+            "if": {
+             "type": "string",
+             "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+             "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+             "else": {
+              "enum": [
+               "pin",
+               "roller",
+               "fixed",
+               "free",
+               "spring",
+               "rotational_spring",
+               "pinned",
+               "hinge",
+               "fix",
+               "none",
+               "v_spring",
+               "vertical_spring",
+               "m_spring",
+               "rot_spring"
+              ],
+              "type": "string"
+             },
+             "if": {
+              "type": "object"
+             },
+             "then": {
+              "else": {
+               "additionalProperties": {
+                "description": "A number, or a quantity such as 4.5 m.",
+                "type": [
+                 "number",
+                 "string"
+                ]
+               },
+               "maxProperties": 1,
+               "minProperties": 1,
+               "propertyNames": {
+                "enum": [
+                 "spring",
+                 "rotational_spring",
+                 "v_spring",
+                 "vertical_spring",
+                 "m_spring",
+                 "rot_spring"
+                ]
+               }
+              },
+              "if": {
+               "required": [
+                "type"
+               ]
+              },
+              "then": {
+               "additionalProperties": false,
+               "properties": {
+                "type": {
+                 "if": {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                 },
+                 "then": true,
+                 "else": {
+                  "enum": [
+                   "pin",
+                   "roller",
+                   "fixed",
+                   "free",
+                   "spring",
+                   "rotational_spring",
+                   "pinned",
+                   "hinge",
+                   "fix",
+                   "none",
+                   "v_spring",
+                   "vertical_spring",
+                   "m_spring",
+                   "rot_spring"
+                  ]
+                 }
+                },
+                "k": {
+                 "description": "A number, or a quantity such as 4.5 m.",
+                 "type": [
+                  "number",
+                  "string"
+                 ]
+                }
+               }
+              }
+             }
+            }
+           },
+           "propertyNames": {
+            "pattern": "^\\d+$"
+           },
+           "type": [
+            "object",
+            "null"
+           ]
+          },
+          "if": {
+           "type": "array"
+          },
+          "then": {
+           "items": {
+            "description": "pin, roller, fixed, free, spring or rotational_spring; a spring may take a stiffness: {spring: 12 kN/mm}.",
+            "if": {
+             "type": "string",
+             "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+             "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+             "else": {
+              "enum": [
+               "pin",
+               "roller",
+               "fixed",
+               "free",
+               "spring",
+               "rotational_spring",
+               "pinned",
+               "hinge",
+               "fix",
+               "none",
+               "v_spring",
+               "vertical_spring",
+               "m_spring",
+               "rot_spring"
+              ],
+              "type": "string"
+             },
+             "if": {
+              "type": "object"
+             },
+             "then": {
+              "else": {
+               "additionalProperties": {
+                "description": "A number, or a quantity such as 4.5 m.",
+                "type": [
+                 "number",
+                 "string"
+                ]
+               },
+               "maxProperties": 1,
+               "minProperties": 1,
+               "propertyNames": {
+                "enum": [
+                 "spring",
+                 "rotational_spring",
+                 "v_spring",
+                 "vertical_spring",
+                 "m_spring",
+                 "rot_spring"
+                ]
+               }
+              },
+              "if": {
+               "required": [
+                "type"
+               ]
+              },
+              "then": {
+               "additionalProperties": false,
+               "properties": {
+                "type": {
+                 "if": {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                 },
+                 "then": true,
+                 "else": {
+                  "enum": [
+                   "pin",
+                   "roller",
+                   "fixed",
+                   "free",
+                   "spring",
+                   "rotational_spring",
+                   "pinned",
+                   "hinge",
+                   "fix",
+                   "none",
+                   "v_spring",
+                   "vertical_spring",
+                   "m_spring",
+                   "rot_spring"
+                  ]
+                 }
+                },
+                "k": {
+                 "description": "A number, or a quantity such as 4.5 m.",
+                 "type": [
+                  "number",
+                  "string"
+                 ]
+                }
+               }
+              }
+             }
+            }
+           },
+           "type": "array"
+          }
+         }
+        },
+        "node_labels": {
+         "description": "auto for A, B, C, ..., or one label per node.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "else": {
+           "enum": [
+            "auto",
+            null
+           ]
+          },
+          "if": {
+           "type": "array"
+          },
+          "then": {
+           "items": {
+            "type": [
+             "string",
+             "null"
+            ]
+           },
+           "type": "array"
+          }
+         }
+        },
+        "labels": {
+         "description": "Another name for node_labels."
+        },
+        "loads": {
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "items": {
+           "description": "{point: {...}}, {moment: {...}}, {dist: {...}} or {pressure: {...}}.",
+           "if": {
+            "type": "string",
+            "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+            "description": "A $variable reference (or a path into one: $beam.span)."
+           },
+           "then": true,
+           "else": {
+            "else": {
+             "additionalProperties": false,
+             "maxProperties": 1,
+             "minProperties": 1,
+             "properties": {
+              "point": {
+               "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+               },
+               "then": true,
+               "else": {
+                "additionalProperties": false,
+                "anyOf": [
+                 {
+                  "required": [
+                   "p"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "mag"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "magnitude"
+                  ]
+                 }
+                ],
+                "errorMessage": "Give the force: p, mag, magnitude.",
+                "properties": {
+                 "loc": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "x": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "span_loc": {
+                  "description": "[span index, offset], or a span index alone.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "else": {
+                    "description": "A span index alone: the end of that span.",
+                    "type": "integer"
+                   },
+                   "if": {
+                    "type": "array"
+                   },
+                   "then": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                     {
+                      "title": "span",
+                      "description": "The span, from 0.",
+                      "if": {
+                       "type": "string",
+                       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                       "description": "A $variable reference (or a path into one: $beam.span)."
+                      },
+                      "then": true,
+                      "else": {
+                       "type": "integer"
+                      }
+                     },
+                     {
+                      "description": "Into the span; negative from its end; S is its end.",
+                      "title": "offset",
+                      "type": [
+                       "number",
+                       "string"
+                      ]
+                     }
+                    ],
+                    "type": "array"
+                   }
+                  }
+                 },
+                 "p": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "mag": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "magnitude": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "angle": {
+                  "description": "Degrees from vertical.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "maximum": 90,
+                   "minimum": -90,
+                   "type": "number"
+                  }
+                 },
+                 "alpha": {
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "maximum": 90,
+                   "minimum": -90,
+                   "type": "number"
+                  }
+                 },
+                 "case": {
+                  "description": "Load case; none means already factored.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "label": {
+                  "description": "Replaces the drawn magnitude.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 }
+                },
+                "type": "object"
+               }
+              },
+              "moment": {
+               "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+               },
+               "then": true,
+               "else": {
+                "additionalProperties": false,
+                "anyOf": [
+                 {
+                  "required": [
+                   "m"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "mag"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "magnitude"
+                  ]
+                 }
+                ],
+                "errorMessage": "Give the moment: m, mag, magnitude.",
+                "properties": {
+                 "loc": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "x": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "span_loc": {
+                  "description": "[span index, offset], or a span index alone.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "else": {
+                    "description": "A span index alone: the end of that span.",
+                    "type": "integer"
+                   },
+                   "if": {
+                    "type": "array"
+                   },
+                   "then": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                     {
+                      "title": "span",
+                      "description": "The span, from 0.",
+                      "if": {
+                       "type": "string",
+                       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                       "description": "A $variable reference (or a path into one: $beam.span)."
+                      },
+                      "then": true,
+                      "else": {
+                       "type": "integer"
+                      }
+                     },
+                     {
+                      "description": "Into the span; negative from its end; S is its end.",
+                      "title": "offset",
+                      "type": [
+                       "number",
+                       "string"
+                      ]
+                     }
+                    ],
+                    "type": "array"
+                   }
+                  }
+                 },
+                 "m": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "mag": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "magnitude": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "case": {
+                  "description": "Load case; none means already factored.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "label": {
+                  "description": "Replaces the drawn magnitude.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 }
+                },
+                "type": "object"
+               }
+              },
+              "dist": {
+               "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+               },
+               "then": true,
+               "else": {
+                "additionalProperties": false,
+                "anyOf": [
+                 {
+                  "required": [
+                   "w"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "mag"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "magnitude"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "mag1"
+                  ]
+                 }
+                ],
+                "errorMessage": "Give the line load: w, mag, magnitude, mag1.",
+                "properties": {
+                 "loc1": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "x1": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "loc2": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "x2": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "span_loc1": {
+                  "description": "[span index, offset], or a span index alone.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "else": {
+                    "description": "A span index alone: the end of that span.",
+                    "type": "integer"
+                   },
+                   "if": {
+                    "type": "array"
+                   },
+                   "then": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                     {
+                      "title": "span",
+                      "description": "The span, from 0.",
+                      "if": {
+                       "type": "string",
+                       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                       "description": "A $variable reference (or a path into one: $beam.span)."
+                      },
+                      "then": true,
+                      "else": {
+                       "type": "integer"
+                      }
+                     },
+                     {
+                      "description": "Into the span; negative from its end; S is its end.",
+                      "title": "offset",
+                      "type": [
+                       "number",
+                       "string"
+                      ]
+                     }
+                    ],
+                    "type": "array"
+                   }
+                  }
+                 },
+                 "span_loc2": {
+                  "description": "[span index, offset], or a span index alone.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "else": {
+                    "description": "A span index alone: the end of that span.",
+                    "type": "integer"
+                   },
+                   "if": {
+                    "type": "array"
+                   },
+                   "then": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                     {
+                      "title": "span",
+                      "description": "The span, from 0.",
+                      "if": {
+                       "type": "string",
+                       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                       "description": "A $variable reference (or a path into one: $beam.span)."
+                      },
+                      "then": true,
+                      "else": {
+                       "type": "integer"
+                      }
+                     },
+                     {
+                      "description": "Into the span; negative from its end; S is its end.",
+                      "title": "offset",
+                      "type": [
+                       "number",
+                       "string"
+                      ]
+                     }
+                    ],
+                    "type": "array"
+                   }
+                  }
+                 },
+                 "w": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "mag": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "magnitude": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "mag1": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "mag2": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "case": {
+                  "description": "Load case; none means already factored.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "label": {
+                  "description": "Replaces the drawn magnitude.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 }
+                },
+                "type": "object"
+               }
+              },
+              "pressure": {
+               "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+               },
+               "then": true,
+               "else": {
+                "additionalProperties": false,
+                "anyOf": [
+                 {
+                  "required": [
+                   "q"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "mag"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "magnitude"
+                  ]
+                 },
+                 {
+                  "required": [
+                   "occupancy"
+                  ]
+                 }
+                ],
+                "errorMessage": "Give the pressure or occupancy: q, mag, magnitude, occupancy.",
+                "properties": {
+                 "loc1": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "x1": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "loc2": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "x2": {
+                  "description": "From the left end; negative from the right end; L is the right end.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "span_loc1": {
+                  "description": "[span index, offset], or a span index alone.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "else": {
+                    "description": "A span index alone: the end of that span.",
+                    "type": "integer"
+                   },
+                   "if": {
+                    "type": "array"
+                   },
+                   "then": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                     {
+                      "title": "span",
+                      "description": "The span, from 0.",
+                      "if": {
+                       "type": "string",
+                       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                       "description": "A $variable reference (or a path into one: $beam.span)."
+                      },
+                      "then": true,
+                      "else": {
+                       "type": "integer"
+                      }
+                     },
+                     {
+                      "description": "Into the span; negative from its end; S is its end.",
+                      "title": "offset",
+                      "type": [
+                       "number",
+                       "string"
+                      ]
+                     }
+                    ],
+                    "type": "array"
+                   }
+                  }
+                 },
+                 "span_loc2": {
+                  "description": "[span index, offset], or a span index alone.",
+                  "if": {
+                   "type": "string",
+                   "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                   "description": "A $variable reference (or a path into one: $beam.span)."
+                  },
+                  "then": true,
+                  "else": {
+                   "else": {
+                    "description": "A span index alone: the end of that span.",
+                    "type": "integer"
+                   },
+                   "if": {
+                    "type": "array"
+                   },
+                   "then": {
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "prefixItems": [
+                     {
+                      "title": "span",
+                      "description": "The span, from 0.",
+                      "if": {
+                       "type": "string",
+                       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                       "description": "A $variable reference (or a path into one: $beam.span)."
+                      },
+                      "then": true,
+                      "else": {
+                       "type": "integer"
+                      }
+                     },
+                     {
+                      "description": "Into the span; negative from its end; S is its end.",
+                      "title": "offset",
+                      "type": [
+                       "number",
+                       "string"
+                      ]
+                     }
+                    ],
+                    "type": "array"
+                   }
+                  }
+                 },
+                 "q": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "mag": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "magnitude": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "occupancy": {
+                  "type": "string"
+                 },
+                 "trib_width": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "trib": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "trib_width1": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "trib_width2": {
+                  "description": "A number, or a quantity such as 4.5 m.",
+                  "type": [
+                   "number",
+                   "string"
+                  ]
+                 },
+                 "case": {
+                  "description": "Load case; none means already factored.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 },
+                 "label": {
+                  "description": "Replaces the drawn magnitude.",
+                  "type": [
+                   "string",
+                   "null"
+                  ]
+                 }
+                },
+                "type": "object"
+               }
+              }
+             }
+            },
+            "if": {
+             "required": [
+              "type"
+             ]
+            },
+            "then": {
+             "properties": {
+              "type": {
+               "if": {
+                "type": "string",
+                "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                "description": "A $variable reference (or a path into one: $beam.span)."
+               },
+               "then": true,
+               "else": {
+                "enum": [
+                 "point",
+                 "moment",
+                 "dist",
+                 "pressure"
+                ]
+               }
+              }
+             }
+            },
+            "type": "object"
+           }
+          },
+          "type": [
+           "array",
+           "null"
+          ]
+         }
+        },
+        "occupancies": {
+         "description": "{name: {case: pressure}}, e.g. residential: {D: 1.5 kPa, L: 1.9 kPa}.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "type": [
+           "object",
+           "array"
+          ]
+         }
+        },
+        "load_combos": {
+         "description": "{name: {case: factor}}, e.g. ULS2: {D: 1.25, L: 1.5}; or forces: {...} and deflections: {...}.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "type": [
+           "object",
+           "array"
+          ]
+         }
+        },
+        "foundation": {
+         "description": "An elastic (Winkler) foundation under the whole beam.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "additionalProperties": false,
+          "properties": {
+           "ks": {
+            "description": "[tension, compression], e.g. [null, 5 MPa/m]; one value is the same both ways.",
+            "else": {
+             "description": "A number, or a quantity such as 4.5 m.",
+             "type": [
+              "number",
+              "string"
+             ]
+            },
+            "if": {
+             "type": "array"
+            },
+            "then": {
+             "items": {
+              "type": [
+               "number",
+               "string",
+               "null"
+              ]
+             },
+             "maxItems": 2,
+             "minItems": 2,
+             "type": "array"
+            }
+           },
+           "kf": {
+            "description": "[tension, compression], e.g. [null, 5 MPa/m]; one value is the same both ways.",
+            "else": {
+             "description": "A number, or a quantity such as 4.5 m.",
+             "type": [
+              "number",
+              "string"
+             ]
+            },
+            "if": {
+             "type": "array"
+            },
+            "then": {
+             "items": {
+              "type": [
+               "number",
+               "string",
+               "null"
+              ]
+             },
+             "maxItems": 2,
+             "minItems": 2,
+             "type": "array"
+            }
+           },
+           "width": {
+            "description": "A number, or a quantity such as 4.5 m.",
+            "type": [
+             "number",
+             "string"
+            ]
+           }
+          },
+          "type": [
+           "object",
+           "null"
+          ]
+         }
+        },
+        "results": {
+         "description": "What to analyse and draw: a list of names, or a mapping.",
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "else": {
+           "else": {
+            "enum": [
+             "forces",
+             "shear",
+             "moment",
+             "deflection",
+             "deflections",
+             "rotation",
+             "rotations",
+             "pressure",
+             "soil_pressure",
+             "axial",
+             "axial_force",
+             "reactions"
+            ],
+            "type": "string"
+           },
+           "if": {
+            "type": "array"
+           },
+           "then": {
+            "items": {
+             "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+             },
+             "then": true,
+             "else": {
+              "else": {
+               "enum": [
+                "forces",
+                "shear",
+                "moment",
+                "deflection",
+                "deflections",
+                "rotation",
+                "rotations",
+                "pressure",
+                "soil_pressure",
+                "axial",
+                "axial_force",
+                "reactions"
+               ],
+               "type": "string"
+              },
+              "if": {
+               "type": "object"
+              },
+              "then": {
+               "additionalProperties": false,
+               "maxProperties": 1,
+               "minProperties": 1,
+               "properties": {
+                "diagrams": {
+                 "description": "forces (shear and moment), shear, moment, deflection, rotation, pressure, axial; reactions may be listed here too.",
+                 "if": {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                 },
+                 "then": true,
+                 "else": {
+                  "else": {
+                   "enum": [
+                    "forces",
+                    "shear",
+                    "moment",
+                    "deflection",
+                    "deflections",
+                    "rotation",
+                    "rotations",
+                    "pressure",
+                    "soil_pressure",
+                    "axial",
+                    "axial_force",
+                    "reactions"
+                   ],
+                   "type": "string"
+                  },
+                  "if": {
+                   "type": "array"
+                  },
+                  "then": {
+                   "items": {
+                    "if": {
+                     "type": "string",
+                     "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                     "description": "A $variable reference (or a path into one: $beam.span)."
+                    },
+                    "then": true,
+                    "else": {
+                     "enum": [
+                      "forces",
+                      "shear",
+                      "moment",
+                      "deflection",
+                      "deflections",
+                      "rotation",
+                      "rotations",
+                      "pressure",
+                      "soil_pressure",
+                      "axial",
+                      "axial_force",
+                      "reactions"
+                     ],
+                     "type": "string"
+                    }
+                   }
+                  }
+                 }
+                },
+                "reactions": {
+                 "description": "Draw each support's reactions under it.",
+                 "if": {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                 },
+                 "then": true,
+                 "else": {
+                  "type": "boolean"
+                 }
+                },
+                "engine": {
+                 "default": "pycba",
+                 "if": {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                 },
+                 "then": true,
+                 "else": {
+                  "enum": [
+                   "pycba",
+                   "pynite",
+                   "auto"
+                  ]
+                 }
+                },
+                "combos": {
+                 "description": "The load combinations to show; all if not given.",
+                 "else": {
+                  "type": "string"
+                 },
+                 "if": {
+                  "type": "array"
+                 },
+                 "then": {
+                  "items": {
+                   "type": "string"
+                  },
+                  "minItems": 1
+                 }
+                },
+                "units": {
+                 "if": {
+                  "type": "string",
+                  "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                  "description": "A $variable reference (or a path into one: $beam.span)."
+                 },
+                 "then": true,
+                 "else": {
+                  "additionalProperties": false,
+                  "properties": {
+                   "force": {
+                    "description": "e.g. kN",
+                    "type": "string"
+                   },
+                   "deflection": {
+                    "description": "e.g. mm",
+                    "type": "string"
+                   },
+                   "force_distance": {
+                    "description": "The length in moments and pressures, e.g. m.",
+                    "type": "string"
+                   }
+                  },
+                  "type": "object"
+                 }
+                }
+               },
+               "type": "object"
+              }
+             }
+            },
+            "type": "array"
+           }
+          },
+          "if": {
+           "type": "object"
+          },
+          "then": {
+           "additionalProperties": false,
+           "properties": {
+            "diagrams": {
+             "description": "forces (shear and moment), shear, moment, deflection, rotation, pressure, axial; reactions may be listed here too.",
+             "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+             },
+             "then": true,
+             "else": {
+              "else": {
+               "enum": [
+                "forces",
+                "shear",
+                "moment",
+                "deflection",
+                "deflections",
+                "rotation",
+                "rotations",
+                "pressure",
+                "soil_pressure",
+                "axial",
+                "axial_force",
+                "reactions"
+               ],
+               "type": "string"
+              },
+              "if": {
+               "type": "array"
+              },
+              "then": {
+               "items": {
+                "if": {
+                 "type": "string",
+                 "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+                 "description": "A $variable reference (or a path into one: $beam.span)."
+                },
+                "then": true,
+                "else": {
+                 "enum": [
+                  "forces",
+                  "shear",
+                  "moment",
+                  "deflection",
+                  "deflections",
+                  "rotation",
+                  "rotations",
+                  "pressure",
+                  "soil_pressure",
+                  "axial",
+                  "axial_force",
+                  "reactions"
+                 ],
+                 "type": "string"
+                }
+               }
+              }
+             }
+            },
+            "reactions": {
+             "description": "Draw each support's reactions under it.",
+             "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+             },
+             "then": true,
+             "else": {
+              "type": "boolean"
+             }
+            },
+            "engine": {
+             "default": "pycba",
+             "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+             },
+             "then": true,
+             "else": {
+              "enum": [
+               "pycba",
+               "pynite",
+               "auto"
+              ]
+             }
+            },
+            "combos": {
+             "description": "The load combinations to show; all if not given.",
+             "else": {
+              "type": "string"
+             },
+             "if": {
+              "type": "array"
+             },
+             "then": {
+              "items": {
+               "type": "string"
+              },
+              "minItems": 1
+             }
+            },
+            "units": {
+             "if": {
+              "type": "string",
+              "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+              "description": "A $variable reference (or a path into one: $beam.span)."
+             },
+             "then": true,
+             "else": {
+              "additionalProperties": false,
+              "properties": {
+               "force": {
+                "description": "e.g. kN",
+                "type": "string"
+               },
+               "deflection": {
+                "description": "e.g. mm",
+                "type": "string"
+               },
+               "force_distance": {
+                "description": "The length in moments and pressures, e.g. m.",
+                "type": "string"
+               }
+              },
+              "type": "object"
+             }
+            }
+           },
+           "type": "object"
+          }
+         }
+        },
+        "display": {
+         "if": {
+          "type": "string",
+          "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+          "description": "A $variable reference (or a path into one: $beam.span)."
+         },
+         "then": true,
+         "else": {
+          "additionalProperties": false,
+          "properties": {
+           "legend": {
+            "if": {
+             "type": "string",
+             "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+             "description": "A $variable reference (or a path into one: $beam.span)."
+            },
+            "then": true,
+            "else": {
+             "enum": [
+              "auto",
+              "right",
+              "top",
+              "none",
+              true,
+              false
+             ]
+            }
+           }
+          },
+          "type": [
+           "object",
+           "null"
+          ]
+         }
+        },
+        "_environment": {
+         "description": "The forallpeople environment for quantities.",
+         "type": "string"
+        },
+        "id": {
+         "description": "The beam's id: names its results.",
+         "type": "string"
+        }
+       },
+       "required": [
+        "spans"
+       ],
+       "type": "object"
+      },
+      "title": "Beam"
+     },
+     "environment": {
+      "default": "structural",
+      "description": "The forallpeople environment for an inline beam.",
+      "title": "Environment",
+      "type": "string"
+     },
+     "width_ratio": {
+      "title": "Width Ratio",
+      "description": "Width, as a fraction of the content width (0 to 1).",
+      "default": 1.0,
+      "if": {
+       "type": "string",
+       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+       "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+       "exclusiveMinimum": 0,
+       "maximum": 1,
+       "type": "number"
+      }
+     },
+     "height": {
+      "title": "Height",
+      "description": "e.g. 60 mm, 2.5 in, 180 pt (a plain number is points). The diagram is fitted to width x height. Without it, the height follows the diagram's shape.",
+      "default": null,
+      "if": {
+       "type": "string",
+       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+       "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+       "pattern": "^\\s*([0-9]*\\.?[0-9]+(?:[eE][-+]?[0-9]+)?)\\s*(pt|in|mm|cm)?\\s*$",
+       "patternErrorMessage": "A length: e.g. 60 mm, 2.5 in, 180 pt, or a number of points.",
+       "type": [
+        "number",
+        "string",
+        "null"
+       ]
+      }
+     },
+     "max_height_ratio": {
+      "title": "Max Height Ratio",
+      "description": "Without `height`: the most of the content height (0 to 1) the diagram may take before it is fitted to it.",
+      "default": 0.6,
+      "if": {
+       "type": "string",
+       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+       "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+       "exclusiveMinimum": 0,
+       "maximum": 1,
+       "type": "number"
+      }
+     },
+     "font_size": {
+      "title": "Font Size",
+      "description": "Text size, in points.",
+      "default": 9.0,
+      "if": {
+       "type": "string",
+       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+       "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+       "exclusiveMinimum": 0,
+       "type": "number"
+      }
+     },
+     "legend": {
+      "title": "Legend",
+      "description": "auto, right, top or none. Default: the beam's `display: legend`, else auto.",
+      "default": null,
+      "if": {
+       "anyOf": [
+        {
+         "type": "null"
+        },
+        {
+         "type": "string",
+         "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+         "description": "A $variable reference (or a path into one: $beam.span)."
+        }
+       ]
+      },
+      "then": true,
+      "else": {
+       "enum": [
+        "auto",
+        "right",
+        "top",
+        "none"
+       ],
+       "type": "string"
+      }
+     },
+     "caption": {
+      "title": "Caption",
+      "description": "Text under the diagram.",
+      "default": null,
+      "if": {
+       "type": "null"
+      },
+      "then": true,
+      "else": {
+       "type": "string"
+      }
+     },
+     "theme": {
+      "title": "Theme",
+      "description": "light or dark: dark draws light lines and text on a dark grey panel.",
+      "default": "light",
+      "if": {
+       "type": "string",
+       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+       "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+       "enum": [
+        "light",
+        "dark"
+       ],
+       "type": "string"
+      }
+     },
+     "background": {
+      "title": "Background",
+      "description": "The colour behind the diagram, e.g. \"#1e1e1e\", or none. Default: none for light, dark grey for dark.",
+      "default": null,
+      "if": {
+       "type": "null"
+      },
+      "then": true,
+      "else": {
+       "type": "string"
+      }
+     },
+     "namespace": {
+      "title": "Namespace",
+      "description": "The variable the analysis results go in. Default: the id of the beam (inline: its `id`, else the id in the block key, e.g. b1 for _beam_b1).",
+      "default": null,
+      "if": {
+       "type": "null"
+      },
+      "then": true,
+      "else": {
+       "type": "string"
+      }
+     },
+     "layout": {
+      "title": "Layout",
+      "description": "Any other diagram Layout setting, e.g. {palette: [\"#000\", \"#c00\"], reactions: false}.",
+      "if": {
+       "type": "string",
+       "pattern": "^\\$+[^\\W\\d]\\w*(?:\\.\\w+|\\[\\s*(?:-?\\d+|'[^']*'|\"[^\"]*\")\\s*\\])*$",
+       "description": "A $variable reference (or a path into one: $beam.span)."
+      },
+      "then": true,
+      "else": {
+       "additionalProperties": true,
+       "type": "object"
+      }
+     }
+    },
+    "type": "object"
+   }
+  }
+ }
+}

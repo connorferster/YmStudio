@@ -133,7 +133,7 @@ export function Field({ field, value, onChange, available, onEscape }: {
   if (field.code && (value == null || typeof value === "string" || field.code === "yaml") && !(typeof value === "string" && value.startsWith("$"))) {
     return (
       <Row label={label} hint={field.description} wide group>
-        <CodeField value={value} language={field.code} onChange={onChange} onEscape={onEscape} label={field.title}
+        <CodeField value={value} language={field.code} onChange={onChange} onEscape={onEscape} label={field.title} schema={field.codeSchema}
           placeholder={field.code === "python" ? "Python: Tab indents, Esc leaves the block" : "YAML: Tab indents, Esc leaves the block"} />
       </Row>
     );

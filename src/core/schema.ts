@@ -31,6 +31,8 @@ export interface FieldSpec {
   role: FieldRole;
   /** Edited in a code editor (Tab indents), in this language */
   code?: CodeLanguage;
+  /** For a YAML code field: its schema, for completion. */
+  codeSchema?: { root: Record<string, any>; defs: Record<string, any> };
 }
 
 /** How a block's value is shaped. */
@@ -184,6 +186,7 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
         ...fieldKind(name, u),
         role: fieldRole(code, name, req),
         code: codeLanguage(code, name),
+        ...(codeLanguage(code, name) === "yaml" ? { codeSchema: { root: sub, defs } } : {}),
       });
     }
   } else if (t.includes("string")) valueKind = "text";
