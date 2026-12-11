@@ -9,6 +9,17 @@
 
 export type FieldKind = "text" | "longtext" | "number" | "boolean" | "enum" | "yaml" | "records";
 
+/**
+ * How prominent a field is. "main" is what the block is about (its source,
+ * image or data) and is always shown; "details" (caption, namespace…) and
+ * "layout" (width, theme, size…) are set less often, and the block UI keeps
+ * them out of the way until asked for.
+ */
+export type FieldRole = "main" | "details" | "layout";
+
+/** The language of a field edited as code. */
+export type CodeLanguage = "python" | "yaml";
+
 export interface FieldSpec {
   name: string;
   title: string;
@@ -17,6 +28,9 @@ export interface FieldSpec {
   options?: string[];
   required: boolean;
   default?: unknown;
+  role: FieldRole;
+  /** Edited in a code editor (Tab indents), in this language */
+  code?: CodeLanguage;
 }
 
 /** How a block's value is shaped. */
@@ -34,6 +48,11 @@ export interface BlockSpec {
   valueKind: ValueKind;
   fields: FieldSpec[];
   multiline: boolean; // a text value that is usually long (code, Python)
+  /**
+   * The field a plain string value stands for, where the block takes either
+   * form (`_hc: |` + code, or `_hc: {source: …, namespace: …}`).
+   */
+  shorthand?: string;
 }
 
 type Json = Record<string, any>;
@@ -79,6 +98,39 @@ function fieldKind(name: string, s: Json): Pick<FieldSpec, "kind" | "options"> {
   return { kind: "yaml" };
 }
 
+/** The fields a block is about. `source` is code by convention, `_img`'s excepted (a file). */
+const MAIN_FIELDS = new Set(["source", "src", "data", "fig", "beam", "content", "text", "quote"]);
+const LAYOUT_FIELD = /width|height|ratio|size|scale|theme|color|font|layout|background|line_numbers|legend|align|margin|padding|style|fractions|headings|format/;
+
+export function fieldRole(code: string, name: string, required: boolean): FieldRole {
+  if (required || MAIN_FIELDS.has(name)) return "main";
+  return LAYOUT_FIELD.test(name) ? "layout" : "details";
+}
+
+export function codeLanguage(code: string, name: string): CodeLanguage | undefined {
+  if (code === "_beam" && name === "beam") return "yaml"; // proposed: renamed to source
+  if (name !== "source" || code === "_img") return undefined;
+  return "python";
+}
+
+/**
+ * The main fields to show for a value: required and main fields, but only one
+ * of two spellings of the same thing (`_img`'s `source` and `src`), the one in use.
+ */
+export function mainFields(spec: BlockSpec, value: Record<string, unknown>): FieldSpec[] {
+  const main = spec.fields.filter((f) => f.role === "main");
+  const names = new Set(main.map((f) => f.name));
+  if (names.has("source") && names.has("src")) {
+    const drop = value.src != null && value.source == null ? "source" : "src";
+    return main.filter((f) => f.name !== drop);
+  }
+  if (names.has("content") && names.has("text")) {
+    const drop = value.text != null && value.content == null ? "content" : "text";
+    return main.filter((f) => f.name !== drop);
+  }
+  return main;
+}
+
 function humanize(code: string): string {
   const word = code.replace(/^_/, "");
   const known: Record<string, string> = {
@@ -100,6 +152,16 @@ function humanize(code: string): string {
 function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
   let s = unwrap(raw);
   if (s.$ref && typeof s.$ref === "string") s = { ...unwrap(defs[s.$ref.split("/").pop()!]), ...s };
+  // "A mapping of fields, or a string that stands for one of them":
+  // if {type: object} then {properties…} else {type: string}.
+  let shorthandText: string | undefined;
+  if (s.if?.type === "object" && s.then && typeof s.then === "object" && s.then.properties) {
+    const other = unwrap(s.else === true ? {} : s.else);
+    if (types(other).includes("string")) {
+      shorthandText = String(other.description ?? "") || "*";
+      s = { title: s.title, description: s.description, ...s.then, type: "object" };
+    }
+  }
   const description = String(raw.description ?? s.description ?? "").split("\n")[0];
   const t = types(s);
   let valueKind: ValueKind = "any";
@@ -112,13 +174,16 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
     for (const [name, sub] of Object.entries<Json>(s.properties)) {
       if (sub.deprecated || !/^[A-Za-z]\w*$/.test(name)) continue;
       const u = unwrap(sub);
+      const req = required.has(name);
       fields.push({
         name,
         title: String(u.title ?? sub.title ?? name),
         description: String(sub.description ?? u.description ?? ""),
-        required: required.has(name),
+        required: req,
         default: sub.default ?? u.default,
         ...fieldKind(name, u),
+        role: fieldRole(code, name, req),
+        code: codeLanguage(code, name),
       });
     }
   } else if (t.includes("string")) valueKind = "text";
@@ -126,6 +191,10 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
   else if (!t.length && !s.properties && !s.anyOf) valueKind = description ? "empty" : "any";
   // A block whose value may be empty (`_hrule:`) but also takes options, per help texts
   if (code === "_spacer") valueKind = "number";
+  // The field the shorthand string stands for: the one described the same, else the first main one.
+  const shorthand = shorthandText
+    ? (fields.find((f) => f.description && f.description === shorthandText) ?? fields.find((f) => f.role === "main"))?.name
+    : undefined;
   return {
     code,
     title: humanize(code),
@@ -133,6 +202,7 @@ function blockSpec(code: string, raw: Json, defs: Json): BlockSpec {
     valueKind,
     fields,
     multiline: code === "_hc" || code === "_py" || code === "_code",
+    shorthand,
   };
 }
 
@@ -168,6 +238,7 @@ export function readSchema(schema: Json): SchemaInfo {
 export function starterValue(spec: BlockSpec): unknown {
   switch (spec.valueKind) {
     case "object": {
+      if (spec.shorthand) return ""; // `_hc: ""`: the short form until another field is set
       const out: Record<string, unknown> = {};
       for (const f of spec.fields) {
         if (f.required) out[f.name] = f.default ?? (f.kind === "number" ? 0 : "");

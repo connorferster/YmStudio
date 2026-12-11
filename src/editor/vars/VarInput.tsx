@@ -45,7 +45,7 @@ export function VarInput({ value, onChange, multiline, className, placeholder, r
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!e.ctrlKey && !e.metaKey) e.stopPropagation(); // keys stay in the field
+    if (!e.ctrlKey && !e.metaKey && e.key !== "Escape") e.stopPropagation(); // keys stay in the field; Esc is the block's
     if (!menu) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();

@@ -72,20 +72,48 @@ li{margin-bottom:6px;max-width:66ch}
 @media(max-width:900px){.entry.demo>div:last-child{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.entry{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.clip video{animation:none}}
+.review{border-top:2px solid var(--ink)}
+.review .intro{max-width:76ch}
+.concepts{display:grid;grid-template-columns:minmax(0,1fr);gap:34px;margin-top:22px}
+.concept{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:14px 30px;align-items:start;padding-top:22px;border-top:1px solid var(--line)}
+.concept video{width:100%;border-radius:8px;display:block;border:1px solid var(--line);background:#000}
+.concept h3{font-size:22px}
+.concept .letter{display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:6px;background:var(--green);color:#fff;font:700 16px "Space Grotesk",sans-serif;margin-right:8px;vertical-align:2px}
+.concept dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:10px 0 12px;font-size:15px}
+.concept dt{font-weight:600;white-space:nowrap}
+.concept dd{margin:0}
+.pros,.cons{font-size:15px}
+.pros li::marker{content:"+  ";color:var(--green);font-weight:700}
+.cons li::marker{content:"−  ";color:#c0392b;font-weight:700}
+kbd{font:600 12.5px Inter,sans-serif;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--code)}
+.pick{background:var(--mist);border-radius:8px;padding:14px 18px;margin-top:26px}
+.pick p{margin:0;max-width:80ch}
+.feedback{grid-column:1/-1;border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:grid;gap:8px}
+.feedback label{font-weight:600;font-size:14px}
+.feedback textarea{width:100%;min-height:4.5em;font:15px/1.45 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);resize:vertical}
+.feedback textarea:focus{outline:2px solid var(--green);outline-offset:-1px}
+.feedback .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.feedback button{font:600 14px Inter,sans-serif;padding:6px 14px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.feedback button.primary{background:var(--green);border-color:var(--green);color:#fff}
+.feedback button:disabled{opacity:.5;cursor:default}
+.feedback .note{font-size:13px;color:var(--mute)}
+.shared{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px;margin-top:14px}
+.proposal{margin-top:34px;padding-top:22px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px 30px}
+@media(max-width:900px){.concept,.proposal{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 4: public preview on GitHub</span>
+    <span class="status">Milestone 5: keyboard-first blocks, for review</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>109 / 109</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>111 / 111</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
@@ -153,9 +181,119 @@ li{margin-bottom:6px;max-width:66ch}
   </div>
 </div></section>
 
+<section class="band" id="review"><div class="wrap review">
+  <span class="status">For your review</span>
+  <h2 style="margin-top:12px">Keyboard-first blocks: three concepts</h2>
+  <p class="intro">Each block shows its main field, the source for <code>_hc</code>, prominently. The rest (details such as the caption and namespace, and layout such as width and theme) are one key away: <kbd>Ctrl .</kbd> The three concepts differ only in where those other fields go. All three are built and working in the app, switched with the <b>Block UI</b> menu in the toolbar. Each clip is keyboard only: the badges at the bottom left are the keys pressed.</p>
+
+  <div class="shared">
+    <div class="idea"><h3>Straight to the source</h3><p><kbd>/hc</kbd> <kbd>Enter</kbd> puts the cursor in the new block's source, not in a form.</p></div>
+    <div class="idea"><h3>A real code editor</h3><p><kbd>Tab</kbd> indents and <kbd>Shift Tab</kbd> outdents. <kbd>Enter</kbd> keeps the indent, and indents after a Python <code>:</code>. Brackets close themselves. Python is highlighted.</p></div>
+    <div class="idea"><h3>In and out without the mouse</h3><p><kbd>Esc</kbd> leaves the block for the line after it. Arrow onto a block and press <kbd>Enter</kbd> to go back in.</p></div>
+    <div class="idea"><h3>Main, details, layout</h3><p>Fields are sorted by name for now: <code>source</code>, <code>data</code> and required fields are main; width, theme, size and colour are layout; the rest are details.</p></div>
+  </div>
+
+  <div class="concepts">
+    <article class="concept" id="concept-a">
+      <video src="media/blockui-drawer.webm" autoplay muted loop playsinline controls></video>
+      <div>
+        <h3><span class="letter">A</span>Drawer</h3>
+        <p>The other fields fold into a drawer under the source, grouped as Details and Layout. When it's closed, a line shows what's set.</p>
+        <dl><dt><kbd>Ctrl .</kbd></dt><dd>open the drawer and move into it</dd><dt><kbd>Tab</kbd></dt><dd>next field</dd><dt><kbd>Esc</kbd></dt><dd>close it, back to the source</dd></dl>
+        <ul class="pros"><li>Every option is visible once opened: good for finding what a block can do.</li><li>The simplest; it's the current form, folded.</li></ul>
+        <ul class="cons"><li>Reaching the sixth field is five Tabs.</li><li>An open drawer makes the card as tall as before.</li></ul>
+      </div>
+      <form class="feedback" data-topic="concept A, Drawer" id="fb-a">
+        <label for="t-a">Your comments on concept A, Drawer</label>
+        <textarea id="t-a" placeholder="What works, what doesn't, what to change…"></textarea>
+        <div class="row">
+          <button type="submit" class="primary">Post comment</button>
+          <button type="button" class="ask" disabled>Send to Claude</button>
+          <span class="note" aria-live="polite">Posted comments appear in this page's comments, pinned here.</span>
+        </div>
+      </form>
+    </article>
+
+    <article class="concept" id="concept-b">
+      <video src="media/blockui-palette.webm" autoplay muted loop playsinline controls></video>
+      <div>
+        <h3><span class="letter">B</span>Field palette</h3>
+        <p>Like a command palette, for fields. Type part of a field's name, press Enter, type the value, Enter again. A choice field lists its options. Set fields show as chips above the source; click one to change it.</p>
+        <dl><dt><kbd>Ctrl .</kbd></dt><dd>open the palette</dd><dt><kbd>Enter</kbd></dt><dd>pick the field, then set its value</dd><dt><kbd>Esc</kbd></dt><dd>back a step</dd></dl>
+        <ul class="pros"><li>The fastest by keyboard: any field is a few letters away.</li><li>The card stays small; chips show only what's set.</li></ul>
+        <ul class="cons"><li>You need a rough idea of the field's name (descriptions are searched too).</li><li>Doesn't suit long values, such as a whole table.</li></ul>
+      </div>
+      <form class="feedback" data-topic="concept B, Field palette" id="fb-b">
+        <label for="t-b">Your comments on concept B, Field palette</label>
+        <textarea id="t-b" placeholder="What works, what doesn't, what to change…"></textarea>
+        <div class="row">
+          <button type="submit" class="primary">Post comment</button>
+          <button type="button" class="ask" disabled>Send to Claude</button>
+          <span class="note" aria-live="polite">Posted comments appear in this page's comments, pinned here.</span>
+        </div>
+      </form>
+    </article>
+
+    <article class="concept" id="concept-c">
+      <video src="media/blockui-inspector.webm" autoplay muted loop playsinline controls></video>
+      <div>
+        <h3><span class="letter">C</span>Inspector</h3>
+        <p>The other fields live in a Block panel beside the document, which follows the block the cursor is in. The card itself is only the source and a line of what's set.</p>
+        <dl><dt><kbd>Ctrl .</kbd></dt><dd>open the Block panel and move into it</dd><dt><kbd>Tab</kbd></dt><dd>next field</dd><dt><kbd>Esc</kbd></dt><dd>back to the block's source</dd></dl>
+        <ul class="pros"><li>The document stays compact, as it will print.</li><li>Room for blocks with many fields: <code>_beam</code> has 13.</li></ul>
+        <ul class="cons"><li>Your eyes leave the block.</li><li>It takes the side panel, where the PDF or YAML would be.</li></ul>
+      </div>
+      <form class="feedback" data-topic="concept C, Inspector" id="fb-c">
+        <label for="t-c">Your comments on concept C, Inspector</label>
+        <textarea id="t-c" placeholder="What works, what doesn't, what to change…"></textarea>
+        <div class="row">
+          <button type="submit" class="primary">Post comment</button>
+          <button type="button" class="ask" disabled>Send to Claude</button>
+          <span class="note" aria-live="polite">Posted comments appear in this page's comments, pinned here.</span>
+        </div>
+      </form>
+    </article>
+  </div>
+
+  <div class="pick"><p><b>My pick: B, with A as its fallback.</b> B gets you to any field fastest by keyboard, which is the goal. Pressing <kbd>Ctrl .</kbd> twice could open A's drawer for browsing everything a block offers. C is the better fit if you mostly write with the PDF closed.</p></div>
+
+  <div class="proposal" id="proposal">
+    <div>
+      <h3>Proposed ymprint convention: <code>source</code> is always code</h3>
+      <p>Today <code>source</code> means code in <code>_hc</code>, <code>_py</code> and <code>_code</code>, but a file in <code>_img</code>, and <code>_beam</code> calls its code <code>beam</code>. With one meaning, any block's <code>source</code> gets the code editor, from plugins and custom apps too, with no list in YmStudio:</p>
+      <ul>
+        <li><b>beamz9000:</b> <code>_beam</code>'s <code>beam</code> becomes <code>source</code>, edited as YAML. The prototype already gives <code>beam</code> the YAML editor.</li>
+        <li><b>ymprint:</b> <code>_img</code>'s <code>source</code> goes back to <code>src</code>, its deprecated alias today.</li>
+        <li>The old names keep working for a release, with a deprecation warning, so existing documents still render.</li>
+        <li>Optionally, the schema could mark each field's role (main, details, layout) and a <code>source</code> field's language, rather than YmStudio guessing them from names.</li>
+      </ul>
+      <p class="muted">Nothing is changed in ymprint or beamz9000 yet: this waits for your go-ahead.</p>
+    </div>
+    <div>
+      <form class="feedback" data-topic="the source convention" id="fb-p">
+        <label for="t-p">Your comments on the source convention</label>
+        <textarea id="t-p" placeholder="What works, what doesn't, what to change…"></textarea>
+        <div class="row">
+          <button type="submit" class="primary">Post comment</button>
+          <button type="button" class="ask" disabled>Send to Claude</button>
+          <span class="note" aria-live="polite">Posted comments appear in this page's comments, pinned here.</span>
+        </div>
+      </form>
+    </div>
+  </div>
+</div></section>
+
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="set"><h3>Set 4 · Keyboard-first blocks</h3><span>three concepts for review, and a fix from the AppImage</span></div>
+
+    <div class="entry"><div class="when">Dec 11<span>block UI</span></div><div>
+      <p><b>The three block UI concepts</b> above are built and working, with a shared base: the source as a code editor, the cursor starting there, and <kbd>Esc</kbd> to leave. The toolbar's Block UI menu switches between them. They aren't released yet.</p>
+      <p><b>Fixed: <code>_hc</code> had nowhere to type.</b> Its schema says "a mapping of fields, or a string": <code>_hc: |</code> followed by the code. The editor only knew ymprint's <code>$variable</code> wrappers, so it read <code>_hc</code> as a block that takes no value. <code>_p</code> had the same problem. Now both show their fields, and a string value shows in the field it stands for. A block written in the short form stays short until another field is set, so <code>_hc: |</code> isn't rewritten as <code>_hc: {source: …}</code>.</p>
+      <p class="muted">Found in the v0.1.3 AppImage. The example document uses <code>_py</code>, which has no short form, so the tests never met it.</p>
+    </div></div>
+
     <div class="set"><h3>Set 3 · Release</h3><span>YmStudio on GitHub, with installers for Windows, macOS and Linux</span></div>
 
     <div class="entry"><div class="when">Dec 11<span>v0.1.3</span></div><div>
@@ -290,5 +428,58 @@ li{margin-bottom:6px;max-width:66ch}
   </div>
 </div></section>
 
+<script>
+// Comment boxes: each posts to this page's own comments, pinned to its concept.
+(async () => {
+  const forms = [...document.querySelectorAll("form.feedback")];
+  const say = (f, t) => (f.querySelector(".note").textContent = t);
+  for (const f of forms) f.addEventListener("submit", (e) => e.preventDefault());
+  let comments = null;
+  try { comments = await window.claude?.use?.("comments"); } catch { comments = null; }
+  if (!comments) {
+    for (const f of forms) {
+      f.querySelector("button.primary").disabled = true;
+      say(f, "Comments can't be posted from this view. Use the page's own Comment button, or copy your note into the chat.");
+    }
+    return;
+  }
+  const canAsk = async () => { try { return (await comments.canSendToClaude()) === "available"; } catch { return false; } };
+  const refreshAsk = async () => { const ok = await canAsk(); for (const f of forms) f.querySelector("button.ask").disabled = !ok; };
+  refreshAsk();
+  const why = (e) => ({
+    consent_required: "Not posted: commenting from the page wasn't allowed. Your text is kept.",
+    forbidden: "Not posted: you can't comment from this page here.",
+    thread_limit: "Not posted: this page holds as many comment threads as it can.",
+    rate_limited: "Not posted: too many at once. Try again in a moment.",
+    claude_unavailable: "Not sent to Claude: no session could take it. Try Post comment instead.",
+  }[e?.code] ?? "Not posted: " + (e?.message ?? "something went wrong") + ". Your text is kept.");
+  for (const f of forms) {
+    const box = f.querySelector("textarea");
+    const topic = f.dataset.topic;
+    const run = async (toClaude) => {
+      const text = box.value.trim();
+      if (!text) { box.focus(); return; }
+      const buttons = f.querySelectorAll("button");
+      buttons.forEach((b) => (b.disabled = true));
+      say(f, toClaude ? "Sending…" : "Posting…");
+      try {
+        const anchor = await comments.anchorFor(f.closest(".concept, .proposal") ?? f);
+        const body = "[" + topic + "] " + text;
+        if (toClaude) await comments.sendToClaude({ anchor, text: body });
+        else await comments.create({ anchor, text: body });
+        box.value = "";
+        say(f, toClaude ? "Sent to Claude: the reply will appear in the thread." : "Posted. It's in this page's comments, pinned here.");
+      } catch (e) {
+        say(f, why(e));
+      } finally {
+        f.querySelector("button.primary").disabled = false;
+        refreshAsk();
+      }
+    };
+    f.querySelector("button.primary").addEventListener("click", () => run(false));
+    f.querySelector("button.ask").addEventListener("click", () => run(true));
+  }
+})();
+</script>
 </body>
 </html>

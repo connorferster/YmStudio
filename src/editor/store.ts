@@ -16,9 +16,45 @@ export interface EditorEnv {
   vars: VarReport | null;
   /** Names available at each ym block, by block id */
   availableByBlock: Map<string, Set<string>>;
+  /** Which block UI concept is on (being compared; see BlockUi) */
+  blockUi: BlockUi;
+  /** The ym block last focused or under the caret: the inspector shows it */
+  activeBlock: string | null;
 }
 
-let env: EditorEnv = { schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map() };
+/**
+ * Three ways to keep a block's less-used fields out of the way:
+ *  drawer    — main fields in the card, the rest in a drawer below it (Ctrl .)
+ *  palette   — main fields in the card, the rest set from a field palette (Ctrl .), shown as chips
+ *  inspector — main fields in the card, the rest in a Block panel beside the document (Ctrl .)
+ */
+export type BlockUi = "drawer" | "palette" | "inspector";
+export const BLOCK_UIS: { id: BlockUi; name: string }[] = [
+  { id: "drawer", name: "A · Drawer" },
+  { id: "palette", name: "B · Field palette" },
+  { id: "inspector", name: "C · Inspector" },
+];
+
+function initialBlockUi(): BlockUi {
+  try {
+    const q = new URLSearchParams(location.search).get("ui");
+    const stored = q ?? localStorage.getItem("ym.blockUi");
+    if (stored === "drawer" || stored === "palette" || stored === "inspector") return stored;
+  } catch {
+    /* no storage */
+  }
+  return "drawer";
+}
+
+export function setBlockUi(ui: BlockUi) {
+  try { localStorage.setItem("ym.blockUi", ui); } catch { /* not kept */ }
+  setEnv({ blockUi: ui });
+}
+
+let env: EditorEnv = {
+  schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(),
+  blockUi: initialBlockUi(), activeBlock: null,
+};
 const listeners = new Set<() => void>();
 
 export function setEnv(patch: Partial<EditorEnv>) {

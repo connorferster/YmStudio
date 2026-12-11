@@ -17,6 +17,9 @@ import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
 import { DEFAULT_LINE_WIDTH, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import { availableAt, complete } from "../core/vars";
 import { baseName } from "../core/paths";
+import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
+import { BlockInspector } from "./blockui/Inspector";
+import { BLOCK_UIS, setBlockUi, setEnv as setEnvStore, useEnv as useEnvStore, type BlockUi } from "./store";
 import type { Host, RenderResult, VarReport } from "../host/host";
 import { getEnv, setEnv, useEnv } from "./store";
 import { Inspector } from "./vars/Inspector";
@@ -107,11 +110,14 @@ function slashItems(editor: Editor, info: SchemaInfo | null): DefaultReactSugges
     badge: spec.code,
     aliases: [spec.code, spec.code.slice(1)],
     group: `${info!.appName} blocks`,
-    onItemClick: () =>
-      insertOrUpdateBlockForSlashMenu(editor, {
+    onItemClick: () => {
+      const block = insertOrUpdateBlockForSlashMenu(editor, {
         type: "ym",
         props: { key: spec.code, value: JSON.stringify(starterValue(spec)) },
-      }),
+      });
+      // Straight into the new block's main field (its source): no mouse needed.
+      focusMainSoon(block.id);
+    },
   }));
   return [...text, ...blocks];
 }
@@ -160,7 +166,8 @@ export function App({ host }: { host: Host }) {
   const [yaml, setYaml] = useState("");
   const [savedYaml, setSavedYaml] = useState("");
   const [status, setStatus] = useState("Opening…");
-  const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "settings">("yaml");
+  const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "block" | "settings">("yaml");
+  const { blockUi } = useEnvStore();
   const { vars } = useEnv();
   const [varsBusy, setVarsBusy] = useState(false);
   const [varsError, setVarsError] = useState<string | null>(null);
@@ -495,6 +502,42 @@ export function App({ host }: { host: Host }) {
     }
   }, [docPath, host, save]);
 
+  // Concept C: Ctrl . in a block opens the Block panel and moves there.
+  const inspectorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onInspect = () => {
+      setPanel("block");
+      const tryFocus = (n: number) => { if (!focusFirst(inspectorRef.current) && n > 0) requestAnimationFrame(() => tryFocus(n - 1)); };
+      requestAnimationFrame(() => tryFocus(10));
+    };
+    window.addEventListener("ym:inspect", onInspect);
+    return () => window.removeEventListener("ym:inspect", onInspect);
+  }, []);
+  useEffect(() => {
+    if (blockUi !== "inspector" && panel === "block") setPanel("yaml");
+  }, [blockUi, panel]);
+
+  // Enter on a block selected in the document (arrowed onto) goes into its main field.
+  useEffect(() => {
+    setLeaveEditor(editor as any);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      const target = e.target as HTMLElement;
+      if (!target.closest?.(".bn-editor") || target.closest(".ym-card")) return;
+      const sel = (editor as any).prosemirrorView?.state.selection;
+      const node = sel?.node;
+      if (!node) return;
+      const id = node.attrs?.id ?? editor.getTextCursorPosition().block.id;
+      const block = editor.getBlock(id);
+      if (block?.type !== "ym") return;
+      e.preventDefault();
+      e.stopPropagation();
+      focusMain(block.id);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [editor]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
@@ -548,6 +591,12 @@ export function App({ host }: { host: Host }) {
           <span className="status">{status}</span>
         </div>
         <div className="actions">
+          <label className="concept" title="Block UI concepts under review: how a block's less-used fields are reached (Ctrl .)">
+            Block UI
+            <select value={blockUi} onChange={(e) => setBlockUi(e.target.value as BlockUi)}>
+              {BLOCK_UIS.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </label>
           <button onClick={async () => { const p = await host.pickDocument(); if (p) load(p); }}>Open</button>
           <button onClick={save} disabled={!docPath}>Save <kbd>Ctrl S</kbd></button>
           <button className="primary" onClick={renderPdf} disabled={!docPath || rendering}>
@@ -561,16 +610,20 @@ export function App({ host }: { host: Host }) {
           <VarHover container={wrap} namesAt={namesAt} />
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
             onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); }}
-            onSelectionChange={() => setCursorId(editor.getTextCursorPosition().block.id)}>
+            onSelectionChange={() => {
+              const b = editor.getTextCursorPosition().block;
+              setCursorId(b.id);
+              if (b.type === "ym") setEnvStore({ activeBlock: b.id });
+            }}>
             <SuggestionMenuController triggerCharacter="/" getItems={items} />
             <SuggestionMenuController triggerCharacter="{{" getItems={varItems} />
           </BlockNoteView>
         </section>
         <aside className="side">
           <nav className="tabs">
-            {(["yaml", "pdf", "vars", "settings"] as const).map((p) => (
+            {(["yaml", "pdf", "vars", ...(blockUi === "inspector" ? ["block" as const] : []), "settings"] as const).map((p) => (
               <button key={p} className={panel === p ? "on" : ""} onClick={() => setPanel(p)}>
-                {{ yaml: "YAML", pdf: "PDF", vars: "Variables", settings: "Front matter" }[p]}
+                {{ yaml: "YAML", pdf: "PDF", vars: "Variables", block: "Block", settings: "Front matter" }[p]}
               </button>
             ))}
             {panel === "yaml" && (
@@ -595,6 +648,13 @@ export function App({ host }: { host: Host }) {
             </div>
           )}
           {panel === "pdf" && <PdfPanel render={render} rendering={rendering} />}
+          {panel === "block" && (
+            <div className="block-panel" ref={inspectorRef}>
+              <BlockInspector
+                getBlock={(id) => editor.getBlock(id) as any}
+                update={(id, v) => { const b = editor.getBlock(id); if (b) editor.updateBlock(b, { props: { value: JSON.stringify(v ?? null) } as any }); }} />
+            </div>
+          )}
           {panel === "vars" && doc && (
             <div className="vars-panel">
               <div className="vp-status">

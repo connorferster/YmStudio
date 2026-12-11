@@ -228,3 +228,58 @@ kbd { font-size: 11px; opacity: .7; }
 .settings-window label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; }
 .settings-window label.check span { font-weight: 500; }
 .settings-log .log-file { margin: 10px 0 4px; overflow-wrap: anywhere; }
+
+/* --- block UI concepts: code fields, drawer (A), palette (B), inspector (C) --- */
+.ym-code-wrap { min-width: 0; }
+.ym-code { border: 1px solid var(--line); border-radius: 6px; background: #fbfcfd; min-height: 3.6em; }
+.ym-code:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; background: #fff; }
+.ym-code .cm-editor { font: 13.5px/1.55 "JetBrains Mono", ui-monospace, monospace; }
+.ym-code .cm-editor.cm-focused { outline: none; }
+.ym-code .cm-content { padding: 6px 0; font-variant-ligatures: none; font-feature-settings: "calt" 0; }
+.ym-code .cm-line { padding: 0 10px; }
+.ym-code .cm-activeLine { background: #f1f8f4; }
+.ym-code .cm-placeholder { color: #a3a9b1; }
+.ym-main-fields .ym-row.wide { grid-template-columns: 1fr; }
+.ym-main-fields .ym-row.wide > span { display: none; }
+.ym-object kbd, .inspector kbd, .inspector-empty kbd { font: 600 10.5px Inter, sans-serif; color: var(--mute); background: #f1f3f5; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+.ym-summary { color: var(--ink); font-size: 12.5px; margin: 0 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ym-more-hint { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--mute); font-size: 12.5px; }
+
+/* A: drawer */
+.ym-drawer { margin-top: 6px; border-top: 1px dashed var(--line); }
+.ym-drawer-toggle { all: unset; display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 0 0; color: var(--mute); font-size: 12.5px; cursor: pointer; }
+.ym-drawer-toggle .caret { width: 10px; }
+.ym-drawer-toggle kbd { margin-left: auto; }
+.ym-drawer-body { padding: 6px 0 2px; display: grid; gap: 8px; }
+.ym-group h4 { margin: 2px 0 6px; font: 600 11px Inter, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+
+/* B: chips and palette */
+.ym-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 8px; }
+.ym-chips .chip { font: 12.5px Inter, sans-serif; border: 1px solid #cfe9db; background: #eef8f2; color: var(--accent-ink); border-radius: 999px; padding: 2px 9px; cursor: pointer; }
+.ym-chips .chip span { color: var(--mute); }
+.ym-chips .chip:focus { outline: 2px solid var(--accent); }
+.ym-palette { margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 22px rgba(20, 30, 40, .12); background: #fff; padding: 8px; }
+.ym-palette-input { width: 100%; font: 14px Inter, sans-serif; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; outline: none; }
+.ym-palette ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.ym-palette li { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 8px; align-items: baseline; padding: 5px 8px; border-radius: 5px; font-size: 13px; cursor: pointer; }
+.ym-palette li small { grid-column: 1 / -1; color: var(--mute); }
+.ym-palette li code { color: var(--mute); font-size: 11.5px; }
+.ym-palette li .val { justify-self: end; color: var(--accent-ink); }
+.ym-palette li.on { background: #eef8f2; }
+.ym-palette li.none { color: var(--mute); cursor: default; }
+.ym-palette-field { font-size: 13px; margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.ym-palette-field small { color: var(--mute); }
+.ym-palette-help { margin: 6px 2px 0; font-size: 11.5px; color: var(--mute); }
+.ym-palette-help kbd { font: 600 10.5px Inter, sans-serif; background: #f1f3f5; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+/* C: inspector */
+.block-panel { padding: 14px 16px; overflow: auto; }
+.inspector-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+.inspector-head .hint { margin-left: auto; font-size: 12px; }
+.inspector .ym-fields { grid-template-columns: 1fr; }
+.inspector .ym-group { margin-bottom: 12px; }
+.inspector-empty { padding: 4px 0; }
+
+/* toolbar: which concept */
+.concept { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--mute); margin-right: 6px; }
+.concept select { font: 13px Inter, sans-serif; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: #fff; }

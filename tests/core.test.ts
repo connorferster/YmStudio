@@ -300,3 +300,39 @@ describe("paths", () => {
     expect(baseName("/home/me/report.yml")).toBe("report.yml");
   });
 });
+
+describe("blocks written as a mapping or a string", () => {
+  it("reads _hc's fields, and a string value as its source", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { readSchema, starterValue, mainFields } = await import("../src/core/schema");
+    const { asObject, withField } = await import("../src/editor/blockui/ObjectBody");
+    const s = readSchema(JSON.parse(readFileSync("examples/demo/ym.schema.json", "utf8")));
+    const hc = s.byCode.get("_hc")!;
+    expect(hc.valueKind).toBe("object");
+    expect(hc.shorthand).toBe("source");
+    expect(hc.fields.find((f) => f.name === "source")).toMatchObject({ role: "main", code: "python" });
+    expect(hc.fields.find((f) => f.name === "theme_color")!.role).toBe("layout");
+    expect(hc.fields.find((f) => f.name === "namespace")!.role).toBe("details");
+    expect(starterValue(hc)).toBe("");
+    expect(asObject(hc, "a = 1")).toEqual({ source: "a = 1" });
+    // Short stays short until another field is set; a mapping stays a mapping.
+    expect(withField(hc, "a = 1", "source", "a = 2")).toBe("a = 2");
+    expect(withField(hc, "a = 1", "namespace", "deck")).toEqual({ source: "a = 1", namespace: "deck" });
+    expect(withField(hc, { source: "a = 1" }, "source", "a = 2")).toEqual({ source: "a = 2" });
+    expect(s.byCode.get("_p")!.shorthand).toBe("content");
+    const img = s.byCode.get("_img")!;
+    expect(img.fields.find((f) => f.name === "source")!.code).toBeUndefined();
+    expect(mainFields(img, {}).map((f) => f.name)).toEqual(["source"]);
+  });
+});
+
+describe("the field palette", () => {
+  it("ranks a field whose name starts with the query above a description match", async () => {
+    const { rankFields } = await import("../src/editor/blockui/ObjectBody");
+    const f = (name: string, description: string) => ({ name, title: name, description, kind: "text", required: false, role: "details" }) as any;
+    const fields = [f("path", "Read the source from a .py file: a _data name or a path."), f("namespace", "Put the results under this name."), f("theme_color", "A dark colour")];
+    expect(rankFields(fields, "name").map((x) => x.name)).toEqual(["namespace", "path"]);
+    expect(rankFields(fields, "col").map((x) => x.name)).toEqual(["theme_color"]);
+    expect(rankFields(fields, "").length).toBe(3);
+  });
+});

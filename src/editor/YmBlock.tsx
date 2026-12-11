@@ -13,6 +13,9 @@ import { DataGrid } from "./grid/DataGrid";
 import { isRecords, type Row as GridRow } from "../core/grid";
 import { resolvePath } from "../core/vars";
 import type { VarInfo } from "../host/host";
+import { CodeField } from "./code/CodeField";
+import { asObject, ObjectBody } from "./blockui/ObjectBody";
+import { leaveBlock } from "./blockui/focus";
 
 export const ymBlock = createReactBlockSpec(
   {
@@ -42,7 +45,7 @@ function safeParse(text: string): unknown {
 // App shortcuts (Ctrl S, Ctrl Enter) still pass.
 const stop = {
   onKeyDown: (e: React.KeyboardEvent) => {
-    if (!e.ctrlKey && !e.metaKey) e.stopPropagation();
+    if (!e.ctrlKey && !e.metaKey && e.key !== "Escape") e.stopPropagation();
   },
   onPaste: (e: React.ClipboardEvent) => e.stopPropagation(),
 };
@@ -60,37 +63,28 @@ function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; bloc
         <span className="ym-title">{spec?.title ?? "YAML"}</span>
         {spec?.description && <span className="ym-desc">{spec.description}</span>}
       </div>
-      {spec ? <SpecBody spec={spec} value={value} onChange={onChange} available={available} /> : <YamlField value={value} onChange={onChange} />}
+      {spec ? <SpecBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} /> : <YamlField value={value} onChange={onChange} />}
     </div>
   );
 }
 
-function SpecBody({ spec, value, onChange, available }: { spec: BlockSpec; value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
+function SpecBody({ blockId, spec, value, onChange, available }: { blockId: string; spec: BlockSpec; value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
   if (typeof value === "string" && value.startsWith("$") && spec.valueKind !== "text") {
     return <Row label="Value"><VarInput value={value} available={available} onChange={(v) => onChange(v)} /></Row>;
   }
   switch (spec.valueKind) {
     case "object": {
-      const obj = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-      const setField = (name: string, v: unknown) => {
-        const next = { ...obj };
-        if (v === undefined || v === "") delete next[name];
-        else next[name] = v;
-        onChange(next);
-      };
+      const obj = asObject(spec, value);
       return (
         <>
           {spec.code === "_img" && <ImagePreview source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
-          <div className="ym-fields">
-            {spec.fields.map((f) => (
-              <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => setField(f.name, v)} />
-            ))}
-          </div>
+          <ObjectBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} />
         </>
       );
     }
     case "text":
       return (
+        <div className="ym-main-fields" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); leaveBlock(blockId); } }}>
         <VarInput
           multiline
           available={available}
@@ -100,6 +94,7 @@ function SpecBody({ spec, value, onChange, available }: { spec: BlockSpec; value
           placeholder={spec.description}
           onChange={(v) => onChange(v)}
         />
+        </div>
       );
     case "number":
       return (
@@ -125,9 +120,24 @@ function Row({ label, hint, wide, group, children }: { label: string; hint?: str
   );
 }
 
-function Field({ field, value, onChange, available }: { field: FieldSpec; value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
+export function Field({ field, value, onChange, available, onEscape }: {
+  field: FieldSpec;
+  value: unknown;
+  onChange: (v: unknown) => void;
+  available?: Set<string>;
+  /** Esc in a code field (other fields' Esc bubbles to the card) */
+  onEscape?: () => void;
+}) {
   const label = field.title + (field.required ? " *" : "");
   const placeholder = field.default != null ? String(field.default) : "";
+  if (field.code && (value == null || typeof value === "string" || field.code === "yaml") && !(typeof value === "string" && value.startsWith("$"))) {
+    return (
+      <Row label={label} hint={field.description} wide group>
+        <CodeField value={value} language={field.code} onChange={onChange} onEscape={onEscape} label={field.title}
+          placeholder={field.code === "python" ? "Python: Tab indents, Esc leaves the block" : "YAML: Tab indents, Esc leaves the block"} />
+      </Row>
+    );
+  }
   switch (field.kind) {
     case "boolean":
       return (
