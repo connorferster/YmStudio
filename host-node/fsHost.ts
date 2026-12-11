@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
 
-export { configureTools, pythonCommand, which, ymCommand, type ToolSettings } from "./tools";
-import { explainSpawnError, INSTALL_HINT, pythonCommand, ymCommand } from "./tools";
+export { configureTools, pythonCommand, toolEnv, which, ymCommand, type ToolSettings } from "./tools";
+import { explainSpawnError, INSTALL_HINT, pythonCommand, toolEnv, ymCommand } from "./tools";
 
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
@@ -48,7 +48,7 @@ export async function loadSchema(docPath: string): Promise<{ schema: unknown; fr
     if (dirname(dir) === dir) break;
   }
   const [cmd, ...args] = ymCommand();
-  const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)) }).catch((e) => {
+  const { stdout } = await run(cmd, [...args, "schema"], { maxBuffer: 32 << 20, cwd: dirname(resolve(docPath)), env: toolEnv() }).catch((e) => {
     toolOutput("ym schema", `failed (${[cmd, ...args].join(" ")}):\n${e?.stderr || e?.message || e}`);
     throw explainSpawnError(e, "ymprint's `ym` command, needed to read the block schema,");
   });
@@ -135,6 +135,7 @@ export async function renderPdf(docPath: string, pagesDir?: string) {
     const r = await run(cmd, [...args, "convert", resolve(docPath), "--dest", dest], {
       cwd: dirname(resolve(docPath)),
       maxBuffer: 16 << 20,
+      env: toolEnv(),
     });
     log = (r.stdout + r.stderr).trim();
     toolOutput(`ym convert ${basename(docPath)}`, `${r.stderr}\nrendered in ${Date.now() - started} ms`);
@@ -151,7 +152,7 @@ export async function renderPdf(docPath: string, pagesDir?: string) {
       " p.get_pixmap(dpi=110).save(f'{sys.argv[2]}/page-{i+1}.png')\nprint(len(d))";
     try {
       const py = pythonCommand();
-      const r = await run(py[0], [...py.slice(1), "-c", script, dest, pagesDir]);
+      const r = await run(py[0], [...py.slice(1), "-c", script, dest, pagesDir], { env: toolEnv() });
       const n = Number(r.stdout.trim());
       pages = Array.from({ length: n }, (_, i) => join(pagesDir, `page-${i + 1}.png`));
     } catch (e: any) {
@@ -180,7 +181,7 @@ export function inspectVars(docPath: string, text: string): Promise<unknown> {
   ].find((p) => existsSync(p))!;
   const [cmd, ...args] = pythonCommand();
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(cmd, [...args, script, resolve(docPath), "--stdin"], { cwd: dirname(resolve(docPath)) });
+    const child = spawn(cmd, [...args, script, resolve(docPath), "--stdin"], { cwd: dirname(resolve(docPath)), env: toolEnv() });
     let out = "";
     let err = "";
     child.stdout.on("data", (d) => (out += d));

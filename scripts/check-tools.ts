@@ -6,10 +6,12 @@
  *   npx tsx scripts/check-tools.ts
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { homedir } from "node:os";
 import { delimiter } from "node:path";
-import { configureTools, pythonCommand, pythonsInLauncher, ymCommand } from "../host-node/tools";
+import { configureTools, pythonCommand, pythonsInLauncher, toolEnv, ymCommand } from "../host-node/tools";
 
 delete process.env.YM_CMD;
 delete process.env.YM_PYTHON;
@@ -42,3 +44,24 @@ const named = ymCommand();
 const namedPy = pythonCommand();
 console.log("Settings `ym`:", named.join(" "), "| Python:", namedPy.join(" "));
 if (named[0] !== ym[0] || namedPy[0] !== py[0]) fail("a command named in Settings wasn't found like the default");
+
+// A real render with the output piped, as the app runs it. On Windows a pipe
+// is cp1252 unless toolEnv() asks for UTF-8, and ymprint's "✍️ … PDF created"
+// line then fails after the PDF is written.
+const dir = mkdtempSync(join(tmpdir(), "ymcheck-"));
+const doc = join(dir, "note.yml");
+writeFileSync(doc, "Check:\n  - Rendered through a pipe.\n");
+// For the record: the same render without UTF-8 (what YmStudio 0.1.8 did).
+try {
+  execFileSync(ym[0], [...ym.slice(1), "convert", doc], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PYTHONUTF8: "", PYTHONIOENCODING: "" } });
+  console.log("Without UTF-8 mode: OK");
+} catch (e: any) {
+  console.log("Without UTF-8 mode: failed:", String(e.stderr ?? e.message).trim().split("\n").pop());
+}
+try {
+  const out = execFileSync(ym[0], [...ym.slice(1), "convert", doc], { encoding: "utf8", env: toolEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  console.log("ym convert through a pipe:", out.trim().split("\n").pop());
+} catch (e: any) {
+  fail(`ym convert through a pipe failed: ${String(e.stderr ?? e.message).trim().split("\n").slice(-2).join(" ")}`);
+}
+if (!existsSync(join(dir, "note.pdf"))) fail("no PDF was written");

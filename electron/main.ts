@@ -66,7 +66,7 @@ export function failure(err: any, stderr: string): string {
 /** Run a command and collect its result, for the Settings window's check. */
 function run(cmd: string[], args: string[]): Promise<{ ok: boolean; out: string; error: string }> {
   return new Promise((done) =>
-    execFile(cmd[0], [...cmd.slice(1), ...args], { timeout: 60_000 }, (err, stdout, stderr) =>
+    execFile(cmd[0], [...cmd.slice(1), ...args], { timeout: 60_000, env: fsHost.toolEnv() }, (err, stdout, stderr) =>
       done({ ok: !err, out: String(stdout).trim(), error: err ? failure(err, String(stderr)) : "" }),
     ),
   );

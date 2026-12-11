@@ -179,6 +179,16 @@ function uvToolPython(): string | null {
   return null;
 }
 
+/**
+ * The environment ym and its Python run in: UTF-8 for their output. On Windows,
+ * Python writes to a pipe in the ANSI code page (cp1252), which can't encode
+ * ymprint's "✍️ … PDF created" line, so a render that worked ended in a
+ * UnicodeEncodeError. A terminal is UTF-8, so `ym live` there never met it.
+ */
+export function toolEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" };
+}
+
 export const INSTALL_HINT = 'Install ymprint with: uv tool install "ymprint[hc]"  (or set where it is in Settings).';
 
 /** A friendlier error when ym (or its Python) can't be started. */
