@@ -22,6 +22,8 @@ export interface Host {
   /** A URL the editor can show for an image `source` of the document. */
   assetUrl(docPath: string, source: string): string;
   renderPdf(docPath: string): Promise<RenderResult>;
+  /** Downloads an image URL into _graphics/ (done by the host: no CORS, and the bytes never pass the page). */
+  saveImageFromUrl(docPath: string, url: string): Promise<{ source: string }>;
   /** Renders the unsaved text once and reports its variables. */
   inspectVars(docPath: string, text: string): Promise<VarReport>;
 }

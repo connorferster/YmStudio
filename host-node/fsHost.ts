@@ -95,6 +95,27 @@ export async function saveImage(docPath: string, bytes: Uint8Array, mime: string
   return { source: `${GRAPHICS_DIR}/${file}`, bytes: bytes.length };
 }
 
+const MAX_DOWNLOAD = 25 * 1024 * 1024;
+
+/**
+ * Downloads an image from an http(s) URL into _graphics/, named after the URL's
+ * file. Anything that isn't an image (by Content-Type), or is over 25 MB, or
+ * takes more than 20 s, is refused.
+ */
+export async function saveImageFromUrl(docPath: string, url: string) {
+  const u = new URL(url);
+  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error("Only http and https images can be downloaded.");
+  const res = await fetch(u, { signal: AbortSignal.timeout(20_000), redirect: "follow" });
+  if (!res.ok) throw new Error(`The image could not be downloaded (HTTP ${res.status}).`);
+  const mime = (res.headers.get("content-type") ?? "").split(";")[0].trim();
+  if (!mime.startsWith("image/")) throw new Error(`That URL is not an image (${mime || "no type"}).`);
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_DOWNLOAD) throw new Error("The image is over 25 MB.");
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (bytes.length > MAX_DOWNLOAD) throw new Error("The image is over 25 MB.");
+  const name = decodeURIComponent(u.pathname.split("/").pop() || "") || undefined;
+  return saveImage(docPath, bytes, mime, name && /\.\w+$/.test(name) ? name : undefined);
+}
+
 /** An image's file, for `source` relative to the document or absolute. */
 export function assetPath(docPath: string, source: string) {
   return isAbsolute(source) ? source : resolve(dirname(resolve(docPath)), source);

@@ -169,3 +169,10 @@ kbd { font-size: 11px; opacity: .7; }
 .ym-row .ym-grid .ym-col input { font-weight: 600; color: var(--mute); padding-right: 4px; }
 .ym-col-tools { position: absolute; right: 0; top: 50%; transform: translateY(-50%); background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.15); pointer-events: none; }
 .ym-grid th:hover .ym-col-tools, .ym-grid th:focus-within .ym-col-tools { pointer-events: auto; }
+
+/* paste chooser */
+.paste-toast { position: fixed; z-index: 60; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; padding: 9px 12px 9px 16px; background: #1f2328; color: #fff; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 13.5px; max-width: 90vw; }
+.paste-toast .pt-alts { display: flex; gap: 6px; flex-wrap: wrap; }
+.paste-toast .pt-alts button { font: 500 12.5px Inter, sans-serif; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 5px; padding: 4px 9px; cursor: pointer; }
+.paste-toast .pt-alts button:hover { background: rgba(255,255,255,.24); }
+.paste-toast .pt-x { border: 0; background: none; color: #aaa; font-size: 17px; cursor: pointer; }

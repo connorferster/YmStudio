@@ -82,6 +82,7 @@ handle("schema", (doc: string) => fsHost.loadSchema(doc));
 handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
   fsHost.saveImage(doc, bytes, mime, name),
 );
+handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
 handle("render", async (doc: string) => {
   const pagesDir = join(app.getPath("temp"), "ymprint-editor-pages", String(Date.now()));

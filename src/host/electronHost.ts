@@ -10,6 +10,7 @@ export interface YmBridge {
   image(doc: string, bytes: Uint8Array, mime: string, name?: string): Promise<{ source: string }>;
   render(doc: string): Promise<any>;
   vars(doc: string, text: string): Promise<any>;
+  imageUrl(doc: string, url: string): Promise<{ source: string }>;
   onMenu(fn: (action: string) => void): void;
 }
 
@@ -32,5 +33,6 @@ export function electronHost(b: YmBridge): Host {
     assetUrl: (d, source) => `ymasset://file/?${new URLSearchParams({ doc: d, source })}`,
     renderPdf: (d) => b.render(d),
     inspectVars: (d, t) => b.vars(d, t),
+    saveImageFromUrl: (d, url) => b.imageUrl(d, url),
   };
 }

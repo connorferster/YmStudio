@@ -20,6 +20,8 @@ import type { Host, RenderResult, VarReport } from "../host/host";
 import { getEnv, setEnv, useEnv } from "./store";
 import { Inspector } from "./vars/Inspector";
 import { VarsEditor } from "./vars/VarsEditor";
+import { classifyPaste, type PasteChoice } from "../core/paste";
+import { PasteToast, readClipboard, type PasteState } from "./paste/smartPaste";
 import type { VarsMessage } from "./vars/VarsWindow";
 import { ymBlock } from "./YmBlock";
 
@@ -175,9 +177,57 @@ export function App({ host }: { host: Host }) {
         insertImages(editor, h, d, files).catch((e) => setStatus(String(e.message)));
         return true;
       }
-      return defaultPasteHandler();
+      // Paste anything: tables, code, ymprint YAML and image URLs become blocks.
+      const { schema: si } = getEnv();
+      const clip = event.clipboardData && readClipboard(event.clipboardData);
+      const guess = clip && si ? classifyPaste(clip, si) : null;
+      if (!guess) return defaultPasteHandler();
+      event.preventDefault();
+      smartPasteRef.current(guess, clip!.text);
+      return true;
     },
   });
+
+  // --- paste anything ---------------------------------------------------------------
+  const [pasted, setPasted] = useState<PasteState | null>(null);
+  /** Blocks for a choice; plain text is its lines as paragraphs, as ymprint reads them. */
+  const blocksFor = (c: PasteChoice, text: string): any[] =>
+    c.kind === "text"
+      ? text.replace(/\r\n?/g, "\n").split("\n").filter((l) => l.trim()).map((l) => ({ type: "paragraph", content: l }))
+      : toEditor(c.blocks);
+  /** Puts blocks after the cursor's block, or in place of it when it is an empty paragraph. */
+  const place = (blocks: any[], replace?: string[]) => {
+    if (replace?.length) return editor.replaceBlocks(replace, blocks).insertedBlocks.map((b) => b.id);
+    const at = editor.getTextCursorPosition().block;
+    const empty = at.type === "paragraph" && !(at.content as any[])?.length;
+    const ids = empty ? editor.replaceBlocks([at.id], blocks).insertedBlocks.map((b) => b.id)
+      : editor.insertBlocks(blocks, at.id, "after").map((b) => b.id);
+    return ids;
+  };
+  const smartPasteRef = useRef<(g: ReturnType<typeof classifyPaste> & {}, text: string) => void>(() => {});
+  smartPasteRef.current = async (guess, text) => {
+    const { host: h, docPath: d } = getEnv();
+    if (guess.url) {
+      if (!h || !d) return;
+      setStatus("Downloading the image…");
+      try {
+        const { source } = await h.saveImageFromUrl(d, guess.url);
+        guess.choices[0].blocks = [{ type: "ym", props: { key: "_img", value: JSON.stringify({ source }) } } as any];
+        setEnv({ assetsVersion: getEnv().assetsVersion + 1 });
+        setStatus(`Saved ${source}`);
+      } catch (e: any) {
+        setStatus(String(e.message));
+        guess.choices.shift(); // only plain text is left
+      }
+    }
+    const ids = place(blocksFor(guess.choices[0], text));
+    setPasted({ choices: guess.choices, chosen: 0, ids, text });
+  };
+  const choosePaste = (i: number) => {
+    if (!pasted) return;
+    const ids = place(blocksFor(pasted.choices[i], pasted.text), pasted.ids);
+    setPasted({ ...pasted, chosen: i, ids });
+  };
 
   const load = useCallback(
     async (path: string) => {
@@ -436,6 +486,7 @@ export function App({ host }: { host: Host }) {
       </header>
       <main className="split">
         <section className="page" ref={wrap}>
+          {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
             onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); }}
             onSelectionChange={() => setCursorId(editor.getTextCursorPosition().block.id)}>

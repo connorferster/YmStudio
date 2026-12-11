@@ -48,6 +48,10 @@ createServer(async (req, res) => {
         return json(200, await fsHost.loadSchema(p.get("doc")!));
       case "/api/image":
         return json(200, await fsHost.saveImage(p.get("doc")!, await body(req), p.get("mime") ?? "", p.get("name") ?? undefined));
+      case "/api/image-url": {
+        const { doc, url } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.saveImageFromUrl(doc, url));
+      }
       case "/api/asset":
         return await file(fsHost.assetPath(p.get("doc")!, p.get("source")!));
       case "/api/render": {
