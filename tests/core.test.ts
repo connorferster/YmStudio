@@ -292,3 +292,11 @@ describe("records fields", () => {
     expect(si.byCode.get("_table")!.fields.find((f) => f.name === "data")!.kind).toBe("records");
   });
 });
+
+describe("paths", () => {
+  it("takes the file name with either separator", async () => {
+    const { baseName } = await import("../src/core/paths");
+    expect(baseName("D:\\a\\YmStudio\\report.yml")).toBe("report.yml");
+    expect(baseName("/home/me/report.yml")).toBe("report.yml");
+  });
+});

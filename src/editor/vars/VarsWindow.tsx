@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import type { VarReport } from "../../host/host";
 import { VarsEditor } from "./VarsEditor";
+import { baseName } from "../../core/paths";
 
 export type VarsMessage =
   | { type: "vars:hello" }
@@ -23,12 +24,12 @@ export function VarsWindow() {
     window.opener?.postMessage({ type: "vars:hello" } satisfies VarsMessage, "*");
     return () => window.removeEventListener("message", onMessage);
   }, []);
-  useEffect(() => { document.title = `Variables — ${state?.doc.split("/").pop() ?? ""}`; }, [state?.doc]);
+  useEffect(() => { document.title = `Variables — ${state ? baseName(state.doc) : ""}`; }, [state?.doc]);
   if (!window.opener) return <p className="hint">Open this window from the editor.</p>;
   if (!state) return <p className="hint">Connecting to the editor…</p>;
   return (
     <div className="vars-window">
-      <h1>Variables <span>{state.doc.split("/").pop()}</span></h1>
+      <h1>Variables <span>{baseName(state.doc)}</span></h1>
       <VarsEditor front={state.front} vars={state.vars}
         onChange={(front) => {
           setState({ ...state, front });

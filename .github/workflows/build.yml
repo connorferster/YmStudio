@@ -2,7 +2,8 @@ name: Build
 
 # Tests on every push and pull request. Installers for Windows, macOS and Linux
 # are built on every push to main (downloadable from the run's artifacts) and
-# published to a GitHub Release when a version tag (v0.1.0, …) is pushed.
+# published to a GitHub Release when a version tag (v0.1.0, …) is pushed. Each
+# system publishes its own files, so a slow macOS runner holds nothing up.
 
 on:
   push:
@@ -44,6 +45,8 @@ jobs:
             target: --mac
             smoke: node scripts/smoke.mjs
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write   # to publish installers to the release on a tag
     env:
       # Not signed yet: don't look for a signing identity.
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -67,25 +70,19 @@ jobs:
             release/*.AppImage
             release/*.deb
           if-no-files-found: error
-
-  release:
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v4
-        with:
-          path: installers
-          merge-multiple: true
-      - name: Publish the release
+      # Each system publishes its own installers, so Linux and Windows don't wait
+      # for a macOS runner (which can take hours to come): whichever job finishes
+      # first creates the release, and the others add their files to it.
+      - name: Publish to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ls -la installers
-          gh release create "$GITHUB_REF_NAME" installers/* \
-            --title "YmStudio $GITHUB_REF_NAME" \
-            --notes-file .github/release-notes.md \
-            --prerelease
+          shopt -s nullglob
+          files=(release/*.exe release/*.dmg release/*.AppImage release/*.deb)
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --title "YmStudio $GITHUB_REF_NAME" \
+              --notes-file .github/release-notes.md --prerelease || \
+            gh release view "$GITHUB_REF_NAME" >/dev/null  # another job created it first
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber

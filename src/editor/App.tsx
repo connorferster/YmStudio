@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
 import { DEFAULT_LINE_WIDTH, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import { availableAt, complete } from "../core/vars";
+import { baseName } from "../core/paths";
 import type { Host, RenderResult, VarReport } from "../host/host";
 import { getEnv, setEnv, useEnv } from "./store";
 import { Inspector } from "./vars/Inspector";
@@ -247,7 +248,7 @@ export function App({ host }: { host: Host }) {
       const normalized = serializeYmDocument(parsed, { lineWidth: widthRef.current });
       setYaml(normalized);
       setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
-      setStatus(`${si.blocks.length} blocks from ${sch.from.split("/").pop()}`);
+      setStatus(`${si.blocks.length} blocks from ${baseName(sch.from)}`);
       setEnv({ vars: null });
       scheduleInspect(0);
     },
@@ -536,7 +537,7 @@ export function App({ host }: { host: Host }) {
 
   const dirty = yaml !== savedYaml;
   const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info), q)), [editor, info]);
-  const name = docPath?.split("/").pop() ?? "No document";
+  const name = (docPath ? baseName(docPath) : "No document");
 
   return (
     <div className="shell">
