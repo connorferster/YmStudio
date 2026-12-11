@@ -42,7 +42,7 @@ The builds aren't signed yet, so each system asks once before the first launch:
 | **macOS**, Apple Silicon | `YmStudio-<version>-mac-arm64.dmg` | Drag YmStudio to Applications. If macOS says the app "is damaged" or "can't be opened", run `xattr -cr /Applications/YmStudio.app` in Terminal, then open it again. |
 | **macOS**, Intel | `YmStudio-<version>-mac-x64.dmg` | As above. |
 | **Linux** (any distribution) | `YmStudio-<version>-linux-x86_64.AppImage` | `chmod +x YmStudio-*.AppImage`, then run it. On Ubuntu 24.04 and later, if it exits at once, run it with `--no-sandbox`. |
-| **Debian / Ubuntu** | `ymstudio_<version>_amd64.deb` | `sudo apt install ./ymstudio_*_amd64.deb` |
+| **Debian / Ubuntu** | `YmStudio-<version>-linux-amd64.deb` | `sudo apt install ./YmStudio-*-linux-amd64.deb` |
 
 ## Usage
 
