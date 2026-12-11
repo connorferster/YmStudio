@@ -222,3 +222,9 @@ kbd { font-size: 11px; opacity: .7; }
 .detected { margin-top: 18px; padding: 12px 14px; border-radius: 7px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .detected.ok { background: #eaf7ef; }
 .detected.bad { background: #fdecea; color: #8c1d18; }
+
+.settings-log { margin-top: 26px; padding-top: 16px; border-top: 1px solid var(--line); }
+.settings-log h2 { font: 600 16px Inter, sans-serif; margin: 0 0 4px; }
+.settings-window label.check { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; }
+.settings-window label.check span { font-weight: 500; }
+.settings-log .log-file { margin: 10px 0 4px; overflow-wrap: anywhere; }

@@ -3,17 +3,19 @@
  * it": on PATH, then where uv, pipx, pip --user and Homebrew install commands.
  */
 import { useEffect, useState } from "react";
-import type { SettingsState } from "../host/electronHost";
+import type { LogState, SettingsState } from "../host/electronHost";
 
 export function SettingsWindow() {
   const bridge = window.ymBridge;
   const [state, setState] = useState<SettingsState | null>(null);
   const [form, setForm] = useState({ ymCommand: "", ymPython: "" });
   const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<LogState | null>(null);
   useEffect(() => {
     document.title = "YmStudio settings";
     bridge?.settingsGet().then((s) => {
       setState(s);
+      setLog(s.log);
       setForm({ ymCommand: s.settings.ymCommand ?? "", ymPython: s.settings.ymPython ?? "" });
     });
   }, [bridge]);
@@ -52,6 +54,24 @@ export function SettingsWindow() {
           <div><b>Python:</b> <code>{d.python}</code></div>
           <div>{d.version ? <>Working: <code>{d.version}</code></> : <>Not working. {d.error}{/not found/.test(d.error ?? "") && <> Install ymprint with <code>uv tool install "ymprint[hc]"</code>.</>}</>}</div>
         </div>
+      )}
+      {log && (
+        <section className="settings-log">
+          <h2>Log file</h2>
+          <label className="check">
+            <input type="checkbox" checked={log.enabled} onChange={async (e) => setLog(await bridge.logSet(e.target.checked))} />
+            <span>Write a log file while YmStudio runs</span>
+          </label>
+          <small>
+            Errors and warnings from YmStudio, the editor, <code>ym</code> and the variable inspector, each with a timestamp.
+            One file per launch; the 20 newest are kept. Attach it to a bug report or a chat to show what happened.
+          </small>
+          {log.file && <div className="log-file"><b>This launch:</b> <code>{log.file}</code></div>}
+          <div className="settings-actions">
+            <button onClick={() => bridge.logOpen()}>Open log folder</button>
+            {log.file && <button onClick={() => navigator.clipboard.writeText(log.file)}>Copy path</button>}
+          </div>
+        </section>
       )}
     </div>
   );

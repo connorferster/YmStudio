@@ -19,5 +19,7 @@ contextBridge.exposeInMainWorld("ymBridge", {
   imageUrl: (doc: string, url: string) => invoke("image-url", doc, url),
   settingsGet: () => invoke("settings-get"),
   settingsSet: (s: { ymCommand?: string; ymPython?: string }) => invoke("settings-set", s),
+  logSet: (enabled: boolean) => invoke("log-set", enabled),
+  logOpen: () => invoke("log-open"),
   onMenu: (fn: (action: string) => void) => ipcRenderer.on("ym:menu", (_e, action) => fn(action)),
 });

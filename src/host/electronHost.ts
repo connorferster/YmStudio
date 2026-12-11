@@ -13,12 +13,22 @@ export interface YmBridge {
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
   settingsGet(): Promise<SettingsState>;
   settingsSet(s: { ymCommand?: string; ymPython?: string }): Promise<SettingsState>;
+  logSet(enabled: boolean): Promise<LogState>;
+  logOpen(): Promise<string>;
   onMenu(fn: (action: string) => void): void;
 }
 
 export interface SettingsState {
   settings: { ymCommand?: string; ymPython?: string };
   detected: { ym: string; python: string; version: string | null; error: string | null };
+  log: LogState;
+}
+
+/** The log file: on or off, this launch's file ("" when off) and the folder of them. */
+export interface LogState {
+  enabled: boolean;
+  file: string;
+  dir: string;
 }
 
 declare global {

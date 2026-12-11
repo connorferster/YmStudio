@@ -8,9 +8,11 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from "electron";
 import { execFile } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { release as osRelease } from "node:os";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import * as fsHost from "../host-node/fsHost";
+import { logFile, startLog, stopLog } from "./log";
 
 // Images and PDFs of the open document, without opening file:// to the page.
 protocol.registerSchemesAsPrivileged([
@@ -32,15 +34,19 @@ function remember(path: string) {
 }
 
 // --- settings: where ymprint is ---------------------------------------------------
+interface Settings extends fsHost.ToolSettings {
+  /** Write stderr to a log file in the logs folder (default on). */
+  logToFile?: boolean;
+}
 const settingsFile = () => join(app.getPath("userData"), "settings.json");
-function readSettings(): fsHost.ToolSettings {
+function readSettings(): Settings {
   try {
     return JSON.parse(readFileSync(settingsFile(), "utf8"));
   } catch {
     return {};
   }
 }
-function writeSettings(s: fsHost.ToolSettings) {
+function writeSettings(s: Settings) {
   writeFileSync(settingsFile(), JSON.stringify(s, null, 2));
   fsHost.configureTools(s);
 }
@@ -87,6 +93,40 @@ async function detect(): Promise<{ ym: string; python: string; version: string |
   };
 }
 
+// --- the log file ----------------------------------------------------------------
+const logsDir = () => app.getPath("logs");
+/** Start or stop the log to match the setting; the header says what's running. */
+function applyLogSetting() {
+  if (readSettings().logToFile === false) return stopLog();
+  if (logFile()) return;
+  startLog(logsDir(), [
+    `YmStudio ${app.getVersion()} (Electron ${process.versions.electron}, ${process.platform} ${process.arch}, ${osRelease()})`,
+    `ym: ${fsHost.ymCommand().join(" ")}`,
+    `Python: ${fsHost.pythonCommand().join(" ")}`,
+    `Settings: ${settingsFile()}`,
+  ]);
+}
+const logState = () => ({ enabled: readSettings().logToFile !== false, file: logFile(), dir: logsDir() });
+
+// Crashes go to the log too, without changing how they're handled.
+process.on("uncaughtExceptionMonitor", (e) => console.error(`Uncaught error in the app: ${e?.stack ?? e}`));
+process.on("unhandledRejection", (e: any) => console.error(`Unhandled rejection in the app: ${e?.stack ?? e}`));
+
+/** An editor window's warnings, errors and crashes, on stderr (and so in the log). */
+function logWindow(win: BrowserWindow, name: string) {
+  win.webContents.on("console-message", (e: any) => {
+    const level = e.level ?? e.params?.level;
+    const message = e.message ?? e.params?.message;
+    const where = e.sourceId ? ` (${String(e.sourceId).split("/").pop()}:${e.lineNumber})` : "";
+    if (level === "error" || level === 3) console.error(`[${name}] error: ${message}${where}`);
+    else if (level === "warning" || level === 2) console.error(`[${name}] warning: ${message}${where}`);
+  });
+  win.webContents.on("render-process-gone", (_e, d) => console.error(`[${name}] crashed: ${d.reason} (exit ${d.exitCode})`));
+  win.webContents.on("unresponsive", () => console.error(`[${name}] stopped responding`));
+  win.webContents.on("responsive", () => console.error(`[${name}] responding again`));
+  win.webContents.on("did-fail-load", (_e, code, desc, url) => console.error(`[${name}] failed to load ${url}: ${desc} (${code})`));
+}
+
 const smoke = process.argv.includes("--smoke");
 const docArg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => /\.ya?ml$/i.test(a));
 
@@ -111,6 +151,8 @@ function createWindow(doc?: string) {
     shell.openExternal(url);
     return { action: "deny" };
   });
+  logWindow(win, doc ? basename(doc) : "window");
+  win.webContents.on("did-create-window", (child) => logWindow(child, "variables window"));
   if (process.env.YM_DEV_URL) win.loadURL(process.env.YM_DEV_URL);
   else win.loadFile(join(__dirname, "../dist/index.html"));
   return win;
@@ -152,10 +194,6 @@ function runSmoke(win: BrowserWindow) {
   };
   const timer = setTimeout(() => fail("timed out after 90 s"), 90_000);
   win.webContents.on("render-process-gone", (_e, d) => fail(`renderer gone: ${d.reason}`));
-  win.webContents.on("console-message", (e: any) => {
-    const level = e.level ?? e.params?.level;
-    if (level === "error" || level === 3) console.error(`renderer: ${e.message ?? e.params?.message}`);
-  });
   win.webContents.once("did-finish-load", async () => {
     // The document is open when its block cards show and the status has moved
     // past "Opening…" (to the schema's block count, or an error to report).
@@ -172,7 +210,9 @@ function runSmoke(win: BrowserWindow) {
     clearTimeout(timer);
     const summary = `${state.name}: ${state.blocks} blocks, ${state.cards} block cards; status "${state.status}"`;
     if (state.bridge && state.cards > 0 && /blocks from/.test(state.status)) {
+      console.error(`Smoke test: ${summary}`); // into the log, which smoke.mjs checks
       console.log(`SMOKE OK: ${summary}`);
+      console.log(`SMOKE LOG: ${logFile()}`);
       app.exit(0);
     } else fail(`the document didn't open: ${summary}`);
   });
@@ -205,11 +245,22 @@ handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
 );
 handle("image-url", (doc: string, url: string) => fsHost.saveImageFromUrl(doc, url));
 handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
-handle("settings-get", async () => ({ settings: readSettings(), detected: await detect() }));
+const settingsState = async () => {
+  const detected = await detect();
+  if (detected.error) console.error(`Settings check: ${detected.error}`);
+  return { settings: readSettings(), detected, log: logState() };
+};
+handle("settings-get", settingsState);
 handle("settings-set", async (s: fsHost.ToolSettings) => {
-  writeSettings(s);
-  return { settings: readSettings(), detected: await detect() };
+  writeSettings({ ...readSettings(), ymCommand: s.ymCommand, ymPython: s.ymPython });
+  return settingsState();
 });
+handle("log-set", (enabled: boolean) => {
+  writeSettings({ ...readSettings(), logToFile: enabled });
+  applyLogSetting();
+  return logState();
+});
+handle("log-open", () => shell.openPath(logsDir()));
 handle("render", async (doc: string) => {
   const pagesDir = join(app.getPath("temp"), "ymstudio-pages", String(Date.now()));
   const r = await fsHost.renderPdf(doc, pagesDir);
@@ -228,6 +279,7 @@ app.on("open-file", (e, path) => {
 
 app.whenReady().then(() => {
   fsHost.configureTools(readSettings());
+  applyLogSetting();
   protocol.handle("ymasset", (req) => {
     const u = new URL(req.url);
     const path = u.searchParams.get("path") ?? fsHost.assetPath(u.searchParams.get("doc")!, u.searchParams.get("source")!);
@@ -254,6 +306,7 @@ app.whenReady().then(() => {
         role: "help",
         submenu: [
           { label: "Open example document", click: openExample },
+          { label: "Open log folder", click: () => shell.openPath(logsDir()) },
           { type: "separator" },
           { label: "YmStudio on GitHub", click: () => shell.openExternal("https://github.com/connorferster/YmStudio") },
           { label: "ymprint documentation", click: () => shell.openExternal("https://github.com/StructuralPython/ymprint") },

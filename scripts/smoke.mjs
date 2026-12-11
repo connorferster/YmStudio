@@ -4,7 +4,7 @@
  * document's blocks, then quit with 0. On Linux run it under xvfb-run.
  */
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const release = resolve("release");
@@ -32,7 +32,15 @@ child.stderr.on("data", (d) => process.stderr.write(d));
 const timer = setTimeout(() => { console.error("Smoke test timed out"); child.kill(); process.exit(1); }, 150_000);
 child.on("exit", (code) => {
   clearTimeout(timer);
-  const ok = code === 0 && out.includes("SMOKE OK");
+  let ok = code === 0 && out.includes("SMOKE OK");
+  // The log file: a header naming the app, and the smoke test's own line, timestamped.
+  const logPath = out.match(/SMOKE LOG: (.+)/)?.[1]?.trim();
+  if (ok) {
+    const log = logPath && existsSync(logPath) ? readFileSync(logPath, "utf8") : "";
+    const logOk = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}  YmStudio /.test(log) && /\.\d{3}  Smoke test: /.test(log);
+    console.log(logOk ? `Log file OK: ${logPath}` : `Log file missing or incomplete: ${logPath}\n${log}`);
+    ok = logOk;
+  }
   console.log(ok ? "Smoke test passed" : `Smoke test failed (exit ${code})`);
   process.exit(ok ? 0 : 1);
 });

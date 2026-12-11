@@ -74,6 +74,20 @@ YmStudio looks for `ym` on your PATH and in the usual install folders (`~/.local
 
 The Python is used to show your document's variables. It's normally worked out from `ym`.
 
+### Log file
+
+While YmStudio runs, it writes a log: errors and warnings from the app, the editor, `ym` and the variable inspector, each line with a timestamp. Each launch gets its own file, and the 20 newest are kept. Attach the log to a bug report or a chat to show what happened.
+
+**Help → Open log folder** opens the folder. **File → Settings** shows this launch's file, and has the switch to turn logging off.
+
+| System | Folder |
+|---|---|
+| Linux | `~/.config/YmStudio/logs` |
+| macOS | `~/Library/Logs/YmStudio` |
+| Windows | `%APPDATA%\YmStudio\logs` |
+
+The log contains the paths of your documents and tools, and the messages ymprint prints, which sometimes quote lines of your document. Check it before you share it.
+
 ### What gets saved
 
 YmStudio writes the YAML the way ymprint reads it:
