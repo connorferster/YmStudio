@@ -78,7 +78,7 @@ li{margin-bottom:6px;max-width:66ch}
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 4: public preview, v0.1.0</span>
+    <span class="status">Milestone 4: public preview, v0.1.1</span>
     <h1 style="margin-top:14px">YmStudio: a block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
@@ -142,7 +142,7 @@ li{margin-bottom:6px;max-width:66ch}
   <h2>Possibilities</h2>
   <p>What a schema-aware editor makes possible beyond what a text editor can do, roughly in the order I'd try them.</p>
   <div class="ideas">
-    <div class="idea"><h3>Electron shell <span class="tag">released</span></h3><p>The desktop app around the same UI: native open dialogs, recent files, the clipboard and dropped files straight from the OS. Packaged for Windows, macOS and Linux as YmStudio v0.1.0.</p></div>
+    <div class="idea"><h3>Electron shell <span class="tag">released</span></h3><p>The desktop app around the same UI: native open dialogs, recent files, the clipboard and dropped files straight from the OS. Packaged for Windows, macOS and Linux as YmStudio.</p></div>
     <div class="idea"><h3>Live preview <span class="tag">next</span></h3><p>Render on save, or a second after typing stops, the way <code>ym live</code> does, with each block's errors shown on the block itself.</p></div>
     <div class="idea"><h3>Variables in context <span class="tag">built</span></h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
     <div class="idea"><h3>Tables as grids <span class="tag">built</span></h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
@@ -158,7 +158,7 @@ li{margin-bottom:6px;max-width:66ch}
   <div class="log">
     <div class="set"><h3>Set 3 · Release</h3><span>YmStudio on GitHub, with installers for Windows, macOS and Linux</span></div>
 
-    <div class="entry"><div class="when">Dec 11<span>v0.1.0</span></div><div>
+    <div class="entry"><div class="when">Dec 11<span>v0.1.0, v0.1.1</span></div><div>
       <p><b>The editor is now YmStudio</b>, in a public repo: <a href="https://github.com/connorferster/YmStudio">github.com/connorferster/YmStudio</a>. Installers are on the <a href="https://github.com/connorferster/YmStudio/releases">Releases page</a>, and the README has install and usage steps for each system. The license is Apache 2.0, and commits are authored as Connor Ferster with the connorferster account's email.</p>
       <ul>
         <li><b>Installers:</b> a Windows installer (per user, no admin rights), macOS disk images for Apple Silicon and Intel, and a Linux AppImage and <code>.deb</code>. None is signed yet, so each system asks once on first launch; the README says how to get past it.</li>
@@ -169,7 +169,8 @@ li{margin-bottom:6px;max-width:66ch}
       <p><b>Found by the first CI builds:</b></p>
       <ul>
         <li>The first smoke test passed too early, on the editor's empty starting paragraph. It now waits for the document itself.</li>
-        <li>On Windows, the title bar and status showed the document's full path, because paths were split on <code>/</code> only. Fixed.</li>
+        <li>On Windows, the title bar and status showed the document's full path, because paths were split on <code>/</code> only. Fixed in v0.1.1.</li>
+        <li>On macOS, the smoke test launched the Intel build on an Apple Silicon runner. Under Rosetta translation it didn't start within the time limit. The test now launches the build for the runner's own chip, so v0.1.0 has Windows and Linux only, and v0.1.1 has all three.</li>
       </ul>
       <p class="muted">This is the first time the desktop app has run. It couldn't open on the development machine (no display), so the CI smoke tests are its first launches. They confirm that a document opens; rendering and the variable inspector also need ymprint installed on the machine, which the CI runners don't have.</p>
     </div></div>
