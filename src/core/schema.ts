@@ -7,7 +7,7 @@
  * in it, so the editor never hard-codes a block list.
  */
 
-export type FieldKind = "text" | "longtext" | "number" | "boolean" | "enum" | "yaml";
+export type FieldKind = "text" | "longtext" | "number" | "boolean" | "enum" | "yaml" | "records";
 
 export interface FieldSpec {
   name: string;
@@ -73,6 +73,9 @@ function fieldKind(name: string, s: Json): Pick<FieldSpec, "kind" | "options"> {
   if (Array.isArray(s.anyOf) && s.anyOf.every((b: Json) => b.enum || b.const)) {
     return { kind: "enum", options: s.anyOf.flatMap((b: Json) => b.enum ?? [b.const]).map(String) };
   }
+  // A list of mappings (or a `$var` that holds one), such as _table's data: a grid.
+  const branches: Json[] = Array.isArray(s.anyOf) ? s.anyOf : [s];
+  if (branches.some((b) => types(b).includes("array") && types(unwrap(b.items)).includes("object"))) return { kind: "records" };
   return { kind: "yaml" };
 }
 

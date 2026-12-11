@@ -9,6 +9,10 @@ import type { BlockSpec, FieldSpec } from "../core/schema";
 import { TABLE_KEY } from "../core/yamlDoc";
 import { useEnv } from "./store";
 import { VarInput } from "./vars/VarInput";
+import { DataGrid } from "./grid/DataGrid";
+import { isRecords, type Row as GridRow } from "../core/grid";
+import { resolvePath } from "../core/vars";
+import type { VarInfo } from "../host/host";
 
 export const ymBlock = createReactBlockSpec(
   {
@@ -110,12 +114,14 @@ function SpecBody({ spec, value, onChange, available }: { spec: BlockSpec; value
   }
 }
 
-function Row({ label, hint, wide, children }: { label: string; hint?: string; wide?: boolean; children: ReactNode }) {
+function Row({ label, hint, wide, group, children }: { label: string; hint?: string; wide?: boolean; group?: boolean; children: ReactNode }) {
+  // A <label> sends clicks to its first input, which a grid of many inputs doesn't want.
+  const Tag = group ? "div" : "label";
   return (
-    <label className={wide ? "ym-row wide" : "ym-row"} title={hint}>
+    <Tag className={wide ? "ym-row wide" : "ym-row"} title={hint} {...(group ? { role: "group", "aria-label": label } : {})}>
       <span>{label}</span>
       {children}
-    </label>
+    </Tag>
   );
 }
 
@@ -155,6 +161,12 @@ function Field({ field, value, onChange, available }: { field: FieldSpec; value:
           ) : (
             <VarInput available={available} placeholder={placeholder || field.description} value={value == null ? "" : String(value)} onChange={(v) => onChange(v)} />
           )}
+        </Row>
+      );
+    case "records":
+      return (
+        <Row label={label} hint={field.description} wide group>
+          <RecordsField value={value} onChange={onChange} available={available} />
         </Row>
       );
     default:
@@ -216,37 +228,54 @@ function ImagePreview({ source, ratio }: { source: string; ratio: number }) {
  * A cell that held a number stays a number while what's typed reads as one.
  */
 function RecordsCard({ rows, onChange }: { rows: unknown; onChange: (v: unknown) => void }) {
-  const list = Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
-  const cols = Object.keys(list[0] ?? {});
-  const setCell = (r: number, c: string, text: string) => {
-    const old = list[r][c];
-    const n = Number(text);
-    const v = typeof old === "number" && text.trim() !== "" && Number.isFinite(n) ? n : text;
-    onChange(list.map((row, i) => (i === r ? { ...row, [c]: v } : row)));
-  };
+  const list = isRecords(rows) ? rows : [];
   return (
     <div className="ym-card ym-records" contentEditable={false}>
       <div className="ym-head">
         <span className="ym-title">Table</span>
         <span className="ym-desc">Records with the same fields, which ymprint lays out as a table.</span>
       </div>
-      <div className="ym-grid-wrap">
-        <table className="ym-grid">
-          <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}<th aria-label="Remove row" /></tr></thead>
-          <tbody>
-            {list.map((row, r) => (
-              <tr key={r}>
-                {cols.map((c) => (
-                  <td key={c}><input {...stop} value={row[c] == null ? "" : String(row[c])} onChange={(e) => setCell(r, c, e.target.value)} /></td>
-                ))}
-                <td><button className="ym-x" title="Remove row" disabled={list.length <= 2}
-                  onClick={() => onChange(list.filter((_, i) => i !== r))}>×</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <DataGrid rows={list} minRows={2} onChange={onChange} />
+    </div>
+  );
+}
+
+/** Rows from an inspected value when it is a list of flat mappings, for a preview. */
+function rowsOf(v: VarInfo | undefined): GridRow[] | null {
+  const items = v?.children;
+  if (!items?.length || items[0].step !== "index") return null;
+  const rows = items.map((it) => Object.fromEntries((it.children ?? []).map((c) => [c.name, c.json ?? c.repr])));
+  return isRecords(rows) ? (rows as GridRow[]) : null;
+}
+
+/**
+ * Data for a table: rows typed in a grid, or a `$var` (from _vars, _data or a
+ * _py block) whose rows are previewed from the last inspection and can be
+ * copied into the document to edit.
+ */
+function RecordsField({ value, onChange, available }: { value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
+  const { vars } = useEnv();
+  if (typeof value === "string") {
+    const info = vars && value.startsWith("$") ? resolvePath(vars.vars, value) : undefined;
+    const preview = rowsOf(info);
+    return (
+      <div className="ym-records-field">
+        <div className="ym-rf-var">
+          <VarInput value={value} available={available} placeholder="$members" onChange={(v) => onChange(v)} />
+          <button className="ym-link" onClick={() => onChange(preview ?? [])}
+            title={preview ? "Replace the variable with a copy of its rows" : "Type the rows instead"}>
+            {preview ? "Copy rows into the document" : "Type rows instead"}
+          </button>
+        </div>
+        {preview && <DataGrid rows={preview} readOnly onChange={() => {}} />}
       </div>
-      <button className="ym-add" onClick={() => onChange([...list, Object.fromEntries(cols.map((c) => [c, ""]))])}>Add row</button>
+    );
+  }
+  const rows = isRecords(value) ? value : [];
+  return (
+    <div className="ym-records-field">
+      <DataGrid rows={rows} onChange={(r) => onChange(r)} />
+      <button className="ym-link" onClick={() => onChange("$")}>Use a variable instead</button>
     </div>
   );
 }

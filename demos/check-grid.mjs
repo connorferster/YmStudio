@@ -1,0 +1,36 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(String(e)));
+p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+await p.goto("http://127.0.0.1:5173/");
+await p.waitForSelector(".ym-card", { timeout: 20000 });
+await p.getByRole("button", { name: "Variables" }).click();
+await p.waitForSelector(".tree li", { timeout: 60000 });
+await p.getByRole("button", { name: "YAML" }).click();
+const card = p.locator(".ym-card", { hasText: "_table" }).first();
+await card.scrollIntoViewIfNeeded();
+await card.locator(".ym-grid").waitFor({ timeout: 10000 });
+console.log("preview:", await card.locator(".ym-grid tbody tr").count(), "rows,", await card.locator(".ym-grid th").allInnerTexts());
+await card.screenshot({ path: "demos/out/grid-preview.png" });
+await card.getByRole("button", { name: "Copy rows into the document" }).click();
+await card.locator(".ym-grid input[data-r]").first().waitFor();
+// paste two rows at the start of a new row
+await card.getByRole("button", { name: "Add row" }).click();
+const cell = card.locator('input[data-r="3"][data-c="0"]');
+await p.evaluate(() => navigator.clipboard.writeText("P2\tHSS 89x89x6.4\t1.1\tGood\nP3\tHSS 89x89x6.4\t1,100\tBent\n"));
+await cell.click();
+await p.keyboard.press("Control+V");
+await p.waitForTimeout(200);
+// rename a column
+const head = card.locator(".ym-col input").nth(2);
+await head.fill("length (m)"); await head.press("Enter");
+await p.waitForTimeout(300);
+console.log("grid:", await card.locator(".ym-grid tbody tr").count(), "rows");
+const y = await p.textContent("[data-testid=yaml]");
+console.log(y.slice(y.indexOf("- Members:"), y.indexOf("- Recommendations")));
+await card.screenshot({ path: "demos/out/grid-edit.png" });
+console.log("errors:", errs.slice(0, 5));
+await b.close();

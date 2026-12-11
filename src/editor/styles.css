@@ -129,3 +129,43 @@ kbd { font-size: 11px; opacity: .7; }
 .vars-editor th:nth-child(3) { width: 64px; }
 .vars-editor th:last-child { width: 28px; }
 .var-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* grids */
+.ym-grid th.num, .ym-grid td.num input, .ym-grid td.num .ro { text-align: right; }
+.ym-grid td.num input { font-variant-numeric: tabular-nums; }
+.ym-grid .ro { display: block; padding: 4px 6px; white-space: nowrap; }
+.ym-grid th { padding: 2px 3px; }
+.ym-col { display: flex; align-items: center; gap: 2px; }
+.ym-col input { min-width: 5em; font-weight: 600; color: var(--mute); }
+.ym-col input.bad { outline: 2px solid #b3261e; }
+.ym-col-tools { display: flex; opacity: 0; transition: opacity .12s; }
+.ym-grid th:hover .ym-col-tools, .ym-grid th:focus-within .ym-col-tools { opacity: 1; }
+.ym-col-tools button { border: 0; background: none; color: var(--mute); cursor: pointer; padding: 0 3px; font-size: 14px; }
+.ym-col-tools button:disabled { opacity: .3; cursor: default; }
+.ym-grid .add-col button { border: 1px dashed var(--line); background: none; border-radius: 4px; color: var(--mute); cursor: pointer; padding: 2px 8px; }
+.ym-grid td.row-x { width: 24px; }
+.ym-grid-tools { display: flex; gap: 8px; align-items: center; }
+.ym-grid-size { margin-left: auto; margin-top: 8px; font-size: 12px; color: var(--mute); }
+.ym-grid-empty { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 14px; border: 1px dashed var(--line); border-radius: 6px; font-size: 13px; color: var(--mute); }
+.ym-grid-empty:focus { outline: 2px solid var(--accent); }
+.ym-grid-empty button, .ym-link { border: 0; background: none; padding: 0; color: var(--accent-ink); text-decoration: underline; cursor: pointer; font: 13px Inter, sans-serif; }
+.ym-records-field { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; }
+.ym-records-field > .ym-link { align-self: flex-start; }
+.ym-rf-var { display: flex; gap: 12px; align-items: flex-start; }
+.ym-rf-var .var-input { flex: 1; }
+.ym-rf-var .ym-link { white-space: nowrap; margin-top: 6px; }
+.ym-records-field .ym-grid .ro { color: var(--mute); }
+/* grid cells sit inside .ym-row, so they need to beat its input rule */
+.ym-row .ym-grid input:not([type=checkbox]), .ym-grid input {
+  width: auto; field-sizing: content; min-width: 4.5em; max-width: 20em;
+  font: 13px Inter, sans-serif; padding: 4px 6px; border: 1px solid transparent; border-radius: 4px; background: transparent;
+}
+.ym-row .ym-grid input:hover { border-color: var(--line); }
+.ym-row .ym-grid input:focus { background: #fff; }
+.ym-grid td input { width: 100%; }
+/* data, not prose: no "x" to "×" or other contextual substitutions */
+.ym-grid, .ym-grid input, .ym-grid .ro, .var-input input, .var-input textarea, .vars-editor input { font-feature-settings: "calt" 0, "liga" 0; font-variant-ligatures: none; }
+.ym-col { position: relative; }
+.ym-row .ym-grid .ym-col input { font-weight: 600; color: var(--mute); padding-right: 4px; }
+.ym-col-tools { position: absolute; right: 0; top: 50%; transform: translateY(-50%); background: #fff; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.15); pointer-events: none; }
+.ym-grid th:hover .ym-col-tools, .ym-grid th:focus-within .ym-col-tools { pointer-events: auto; }

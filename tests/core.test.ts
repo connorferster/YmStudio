@@ -283,3 +283,12 @@ describe("records ymprint renders as a table", () => {
     expect(doc.blocks.filter((b) => b.type === "ym").map((b: any) => b.props.key)).toEqual(["_info", "_info"]);
   });
 });
+
+describe("records fields", () => {
+  it("gives _table's data the grid", async () => {
+    const { readSchema } = await import("../src/core/schema");
+    const fs = await import("node:fs");
+    const si = readSchema(JSON.parse(fs.readFileSync("examples/demo/ym.schema.json", "utf8")));
+    expect(si.byCode.get("_table")!.fields.find((f) => f.name === "data")!.kind).toBe("records");
+  });
+});
