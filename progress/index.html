@@ -85,7 +85,7 @@ li{margin-bottom:6px;max-width:66ch}
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>106 / 106</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>109 / 109</b><span>tests, incl. every ymprint example</span></div>
     <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
@@ -157,6 +157,16 @@ li{margin-bottom:6px;max-width:66ch}
   <h2>Log</h2>
   <div class="log">
     <div class="set"><h3>Set 3 · Release</h3><span>YmStudio on GitHub, with installers for Windows, macOS and Linux</span></div>
+
+    <div class="entry"><div class="when">Dec 11<span>v0.1.3</span></div><div>
+      <p><b>A log file, for reporting what happened.</b> While YmStudio runs, everything on stderr goes to a log, each line timestamped:</p>
+      <ul>
+        <li>the app's own errors and crashes;</li>
+        <li>the editor windows' warnings and errors;</li>
+        <li>the output of <code>ym</code> and the variable inspector.</li>
+      </ul>
+      <p>There's one file per launch, and the 20 newest are kept. <b>Help → Open log folder</b> opens the folder; Settings shows the current file and can turn logging off. CI's smoke test checks that each packaged app writes its log, in <code>~/.config/YmStudio/logs</code>, <code>~/Library/Logs/YmStudio</code> or <code>%APPDATA%\YmStudio\logs</code>.</p>
+    </div></div>
 
     <div class="entry"><div class="when">Dec 11<span>v0.1.2</span></div><div>
       <p><b>The first real install found a bug.</b> On Linux, Settings found <code>ym</code> and its Python correctly but still said "Not working". The check ran <code>ym --version</code>, and ymprint had no such option, so it failed on every working install. It never came up in CI, because the runners don't have ymprint.</p>
