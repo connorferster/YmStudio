@@ -428,6 +428,7 @@ export function App({ host }: { host: Host }) {
     setYamlNote(null);
     if (parsed.front !== doc.front || parsed.preamble !== doc.preamble) {
       setDoc({ preamble: parsed.preamble, front: parsed.front });
+      scheduleInspect(); // `_vars` and `_data` changed: the values must be recomputed
     }
     const next = parsed.blocks.length ? parsed.blocks : [{ type: "paragraph", content: [] } as EditorBlock];
     const patch = blockDiff(fromEditor(editor.document), next);

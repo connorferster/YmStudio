@@ -64,6 +64,8 @@ export function YamlPane({ value, onEdit, problems, onBlur }: Props) {
           yamlLang(),
           lintGutter(),
           theme,
+          // Wrapped, so a long line doesn't scroll the indentation out of view.
+          EditorView.lineWrapping,
           EditorState.tabSize.of(2),
           // Ctrl+S and Ctrl+Enter belong to the app.
           keymap.of([{ key: "Mod-s", run: () => false }, { key: "Mod-Enter", run: () => false }]),

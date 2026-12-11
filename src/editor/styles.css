@@ -189,3 +189,9 @@ kbd { font-size: 11px; opacity: .7; }
 /* long YAML lines scroll inside the pane instead of widening the window */
 .shell { grid-template-columns: minmax(0, 1fr); }
 .side, .yaml-wrap, .yaml-pane { min-width: 0; }
+.ym-rf-var { flex-wrap: wrap; row-gap: 2px; }
+.ym-rf-var .var-input { flex: 1 1 220px; min-width: 0; }
+/* last, after every `font:` shorthand that would reset it: data shows as typed */
+.ym-row .ym-grid input:not([type=checkbox]), .ym-grid .ro, .ym-row .var-input input, .vars-editor input.mono {
+  font-feature-settings: "calt" 0, "liga" 0; font-variant-ligatures: none;
+}
