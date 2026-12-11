@@ -97,3 +97,26 @@ describe("{{ }} under the pointer", () => {
     expect(pathsIn("max(a, b)")).toEqual(["a", "b"]);
   });
 });
+
+import { evaluationFor, normExpr } from "../src/core/vars";
+describe("{{ }} results", () => {
+  const report: VarReport = {
+    vars: [], blocks: [], error: null,
+    templates: {
+      M_f: [
+        { output: "{{ M_f }}", undefined: "'M_f' is undefined", where: "prose" },
+        { output: "x", where: "<lambda>" },
+        { output: "18.000 kN·m", where: "prose" },
+      ],
+    },
+  };
+  it("keys expressions the way the inspector does", () => {
+    expect(normExpr("-  M_f   |  round(1) -")).toBe("M_f | round(1)");
+  });
+  it("picks the n-th prose occurrence, skipping block fields", () => {
+    expect(evaluationFor(report, " M_f ", 0)?.undefined).toBeTruthy();
+    expect(evaluationFor(report, "M_f", 1)?.output).toBe("18.000 kN·m");
+    expect(evaluationFor(report, "M_f", 2)).toBeUndefined();
+    expect(evaluationFor(report, "span", 0)).toBeUndefined();
+  });
+});

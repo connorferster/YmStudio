@@ -204,3 +204,9 @@ kbd { font-size: 11px; opacity: .7; }
 .var-hover .vh-meta { grid-column: 2; color: var(--mute); font-size: 12px; }
 .var-hover .vh-warn { grid-column: 1 / -1; color: #b3261e; font-size: 12.5px; margin-top: 2px; }
 .var-hover .vh-row > .vh-warn:only-of-type { grid-column: 2; }
+.var-hover .vh-result { font: 600 15px "JetBrains Mono", monospace; color: var(--accent-ink); overflow-wrap: anywhere; font-feature-settings: "calt" 0; margin: 2px 0 4px; white-space: pre-wrap; }
+.var-hover .vh-vars { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 4px; }
+.var-hover .vh-miss { color: #b3261e; font-size: 12.5px; }
+.var-hover .vh-warn code { font-size: 12px; }
+.var-hover .vh-note { color: var(--mute); font-size: 12.5px; }
+.var-hover > .vh-meta { color: var(--mute); font-size: 12px; }

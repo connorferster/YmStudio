@@ -22,6 +22,7 @@ import functools
 import importlib
 import json
 import pathlib
+import re
 import sys
 import tempfile
 from collections.abc import Mapping
@@ -67,6 +68,69 @@ def describe(name: str, value, depth: int = 0, **extra) -> dict:
         out["children"] = kids
         out["length"] = len(value) if hasattr(value, "__len__") else len(kids)
     return out
+
+
+TEMPLATE = re.compile(r"\{\{(.*?)\}\}", re.S)
+PROSE = {"convert_paragraph", "_list_item_text"}  # headings, paragraphs and list items
+
+
+def norm_expr(expr: str) -> str:
+    """An expression as the editor keys it: no whitespace control, single spaces."""
+    return " ".join(expr.strip().strip("-").split())
+
+
+def watch_templates(evaluations: dict) -> None:
+    """
+    Wraps ymprint's render_template so every `{{ }}` it renders is also
+    evaluated on its own, at that moment, with the same variables: the text the
+    PDF shows ("output"), and whether a name in it is undefined there. ymprint's
+    environment uses DebugUndefined, which prints an undefined name as written;
+    a strict overlay of it (same filters) is what tells undefined apart.
+    """
+    from collections import ChainMap
+
+    from jinja2 import StrictUndefined
+    from jinja2.exceptions import UndefinedError
+    from ymprint import content_converters as cc
+
+    strict = cc.jinja_env.overlay(undefined=StrictUndefined)
+    original = cc.render_template
+
+    def run(env, source, variables):
+        template = env.from_string(source)
+        context = template.new_context(ChainMap(variables, template.globals), shared=True)
+        return env.concat(template.root_render_func(context))
+
+    def evaluate(expr, variables) -> dict:
+        source = "{{ " + expr + " }}"
+        entry = {}
+        try:
+            entry["output"] = run(cc.jinja_env, source, variables)
+        except Exception as exc:
+            entry["error"] = f"{type(exc).__name__}: {exc}"
+            return entry
+        try:
+            run(strict, source, variables)
+        except UndefinedError as exc:
+            entry["undefined"] = str(exc)
+        except Exception:
+            pass
+        return entry
+
+    def render_template(text, variables):
+        caller = sys._getframe(1).f_code.co_name
+        if "{{" in text:
+            for m in TEMPLATE.finditer(text):
+                expr = norm_expr(m.group(1))
+                entry = evaluate(expr, variables)
+                entry["where"] = "prose" if caller in PROSE else caller
+                evaluations.setdefault(expr, []).append(entry)
+        return original(text, variables)
+
+    cc.render_template = render_template
+    from ymprint.blocks import table_block  # imported the name itself
+
+    table_block.render_template = render_template
 
 
 def main() -> None:
@@ -124,6 +188,8 @@ def main() -> None:
         return registry
 
     app.render_blocks = render_blocks
+    evaluations: dict = {}
+    watch_templates(evaluations)
 
     error = None
     with tempfile.TemporaryDirectory() as tmp:
@@ -139,7 +205,7 @@ def main() -> None:
 
     context = captured.get("context")
     if context is None:
-        print(json.dumps({"vars": [], "blocks": blocks, "error": error or "The document did not load."}))
+        print(json.dumps({"vars": [], "blocks": blocks, "templates": evaluations, "error": error or "The document did not load."}, default=str))
         return
     vars_ = context["vars"]
 
@@ -182,7 +248,7 @@ def main() -> None:
             out.append({"name": name, "type": "module", "repr": value.__name__, "source": created_by.get(name, source_kind)})
             continue
         out.append(describe(name, value, source=source_kind))
-    print(json.dumps({"vars": out, "blocks": blocks, "error": error}, default=str))
+    print(json.dumps({"vars": out, "blocks": blocks, "templates": evaluations, "error": error}, default=str))
 
 
 if __name__ == "__main__":

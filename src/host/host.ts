@@ -45,6 +45,19 @@ export interface VarReport {
   vars: VarInfo[];
   /** Each block as it ran: the variables it could use, and those it created */
   blocks: { key: string; available: string[]; defined: string[] }[];
+  /** Each `{{ }}` ymprint rendered, by normalized expression, in render order */
+  templates?: Record<string, TemplateEval[]>;
   error: string | null;
+}
+
+export interface TemplateEval {
+  /** The text the PDF shows for it (an undefined name prints as written) */
+  output?: string;
+  /** Set when a name in it is undefined at that point */
+  undefined?: string;
+  /** Set when it can't be evaluated (a bad filter, a syntax error) */
+  error?: string;
+  /** "prose" (headings, paragraphs, list items) or the ymprint function that rendered it */
+  where: string;
 }
 

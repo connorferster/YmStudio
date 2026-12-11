@@ -5,7 +5,7 @@
  * `$beam['span']`, `$loads[0]`, `$loads.0`. A dot or brackets reach a child,
  * whichever kind it is (key, index or attribute), as Jinja's lookups do.
  */
-import type { VarInfo, VarReport } from "../host/host";
+import type { TemplateEval, VarInfo, VarReport } from "../host/host";
 
 export type Step = string;
 
@@ -129,4 +129,22 @@ export function pathsIn(expr: string): string[] {
     if (!JINJA_WORDS.has(name) && !out.includes(m[0])) out.push(m[0]);
   }
   return out;
+}
+
+/** An expression as the inspector keys it: no whitespace control (`{{- x -}}`), single spaces. */
+export function normExpr(expr: string): string {
+  return expr.trim().replace(/^-+|-+$/g, "").trim().split(/\s+/).join(" ");
+}
+
+/**
+ * How ymprint evaluated the n-th `{{ expr }}` in the document's prose (headings,
+ * paragraphs and list items, in document order, which is the order it renders
+ * them). Undefined when the last inspection didn't reach it, for instance text
+ * typed since, or prose after a render error.
+ */
+export function evaluationFor(report: VarReport | null, expr: string, nth: number): TemplateEval | undefined {
+  const all = report?.templates?.[normExpr(expr)];
+  if (!all) return undefined;
+  const prose = all.filter((e) => e.where === "prose");
+  return prose[nth];
 }

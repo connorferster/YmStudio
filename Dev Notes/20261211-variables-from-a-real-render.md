@@ -61,3 +61,15 @@ The `_vars` editor runs docked in the Variables tab, or popped out with `window.
 - `templateAt` finds the `{{ }}` around the offset. `pathsIn` lists the paths the expression reads, skipping filters (`| round(1)`), function names (`max(`), strings and Jinja words. So `{{ span * 2 }}` shows `span`.
 - Availability is checked at the hovered block: a name that exists only after a later `_py` or `_hc` gets a warning. That matches the order ymprint runs in.
 - The tooltip appears after a 250 ms rest and is keyed by template, so sweeping across text doesn't flicker it. It hides on scroll, on any key, and when the pointer leaves.
+
+## Evaluating `{{ }}` for the hover
+
+The hover shows what ymprint itself printed, not a re-implementation of Jinja in the editor.
+
+- **Capture.** During the inspection render, `content_converters.render_template` is wrapped, along with `table_block`'s copy, which imported the name itself. Each `{{ }}` in the text is evaluated *at that call*, against the same live variables, so a name reassigned later still shows its value at that point.
+- **Output and undefined.** The output comes from ymprint's own `jinja_env`, which uses `DebugUndefined`, so it is the exact PDF text. An undefined name prints as written (`{{ nope }}`), which is indistinguishable from a literal. A `StrictUndefined` overlay of the same environment, with the same filters, flags it.
+- **Errors.** A bad filter is reported. ymprint fails the whole render on one, so the report's `error` is set too.
+- **Matching the right occurrence.** Results are keyed by normalized expression (`{{- x -}}` → `x`) and kept in render order. Prose renders in document order (headings, paragraphs, list items), so the n-th `{{ M_f }}` in the editor's prose is the n-th `prose` entry: undefined above the `_hc`, 18.000 kN·m below it.
+- **Excluded from the count.** Template renders from block fields (`render_text_fields`, `_table` cells) are tagged by caller and skipped.
+- **Limit:** `_p` blocks render through `convert_paragraph`, so a `{{ }}` inside one counts as prose and can shift the count for the same expression.
+- **Text typed since the last run** finds no entry. The tooltip says it hasn't been evaluated yet, and still lists the variables.

@@ -1,11 +1,12 @@
 /**
- * The value of a `{{ … }}` in prose, shown when the pointer rests on it, from
- * the last inspection. It also says when a name only exists further down the
- * document (ymprint would fail on it here) or doesn't exist at all.
+ * What a `{{ … }}` in prose evaluates to, shown when the pointer rests on it:
+ * the text ymprint rendered for that very occurrence at the last inspection,
+ * then the variables it reads. Undefined names and errors are called out, with
+ * a note when a name only exists further down the document.
  */
 import { useEffect, useState, type RefObject } from "react";
-import { pathsIn, resolvePath, templateAt } from "../../core/vars";
-import type { VarInfo } from "../../host/host";
+import { evaluationFor, normExpr, pathsIn, resolvePath, templateAt } from "../../core/vars";
+import type { TemplateEval, VarInfo } from "../../host/host";
 import { getEnv } from "../store";
 
 interface Item {
@@ -20,6 +21,8 @@ interface Shown {
   y: number;
   expr: string;
   items: Item[];
+  /** How ymprint evaluated this occurrence; undefined when the last run didn't reach it */
+  result?: TemplateEval;
   /** The template's text range, so moving within it doesn't re-render */
   key: string;
 }
@@ -58,6 +61,21 @@ function rectOf(root: Element, start: number, end: number): DOMRect | null {
   return null;
 }
 
+/** Which occurrence of 'expr' in the page's prose this one is, in document order. */
+function occurrence(target: Element, start: number, expr: string): number {
+  const key = normExpr(expr);
+  let n = 0;
+  for (const el of document.querySelectorAll(".page .bn-inline-content")) {
+    const RE = /\{\{([\s\S]*?)\}\}/g;
+    const text = el.textContent ?? "";
+    for (let m; (m = RE.exec(text)); ) {
+      if (el === target && m.index === start) return n;
+      if (normExpr(m[1]) === key) n++;
+    }
+  }
+  return n;
+}
+
 export function VarHover({ container, namesAt }: { container: RefObject<HTMLElement | null>; namesAt: (blockId: string | null) => Set<string> | null }) {
   const [shown, setShown] = useState<Shown | null>(null);
 
@@ -90,7 +108,8 @@ export function VarHover({ container, namesAt }: { container: RefObject<HTMLElem
           const name = path.split(/[.[]/)[0];
           return { path, info, later: !!info && !!here && !here.has(name) };
         });
-        setShown({ x: rect.left, y: rect.bottom + 6, expr: t.expr, items, key });
+        const result = evaluationFor(report, t.expr, occurrence(inline, t.start, t.expr));
+        setShown({ x: rect.left, y: rect.bottom + 6, expr: t.expr, items, key, result });
       }, 250);
     };
     el.addEventListener("mousemove", move);
@@ -107,25 +126,41 @@ export function VarHover({ container, namesAt }: { container: RefObject<HTMLElem
   }, [container, namesAt]);
 
   if (!shown) return null;
-  const single = shown.items.length === 1 && shown.items[0].path === shown.expr;
+  const { result, items } = shown;
+  const bare = items.length === 1 && items[0].path === normExpr(shown.expr);
+  const later = items.filter((it) => it.later);
   return (
     <div className="var-hover" role="tooltip" style={{ left: Math.min(shown.x, innerWidth - 380), top: shown.y }}>
-      {!single && <div className="vh-expr"><code>{`{{ ${shown.expr} }}`}</code></div>}
-      {shown.items.length === 0 && <div className="vh-note">No variables in this expression.</div>}
-      {shown.items.map((it) => (
-        <div key={it.path} className="vh-row">
-          <code className="vh-name">{it.path}</code>
-          {it.info ? (
-            <>
-              <span className="vh-val">{it.info.length !== undefined && it.info.json === undefined ? `${it.info.type} (${it.info.length})` : it.info.repr}</span>
-              <span className="vh-meta">{it.info.type}{it.info.source && it.info.source !== "_vars" ? ` · ${it.info.source}` : ""}</span>
-              {it.later && <div className="vh-warn">Not defined yet at this point: it's made further down by {it.info.source}.</div>}
-            </>
-          ) : (
-            <span className="vh-warn">Not defined when the document last ran.</span>
-          )}
+      <div className="vh-expr"><code>{`{{ ${normExpr(shown.expr)} }}`}</code></div>
+      {result?.error ? (
+        <div className="vh-warn">Can't be evaluated: {result.error}</div>
+      ) : result?.undefined ? (
+        <div className="vh-warn">
+          Undefined here ({result.undefined}), so the PDF prints it as written.
+          {later.map((it) => <div key={it.path}><code>{it.path}</code> is made further down by {it.info!.source}.</div>)}
         </div>
-      ))}
+      ) : result ? (
+        <div className="vh-result">{result.output === "" ? <span className="vh-note">(empty)</span> : result.output}</div>
+      ) : (
+        <div className="vh-note">Not evaluated yet: the document re-runs a moment after you stop typing.</div>
+      )}
+      {(!bare || !result || result.undefined || result.error) && items.length > 0 && (
+        <div className="vh-vars">
+          {items.map((it) => (
+            <div key={it.path} className="vh-row">
+              <code className="vh-name">{it.path}</code>
+              {it.info ? (
+                <span className="vh-val">{it.info.length !== undefined && it.info.json === undefined ? `${it.info.type} (${it.info.length})` : it.info.repr}</span>
+              ) : (
+                <span className="vh-miss">not defined when the document last ran</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {bare && result && !result.undefined && !result.error && items[0].info && (
+        <div className="vh-meta">{items[0].info.type}{items[0].info.source && items[0].info.source !== "_vars" ? ` · from ${items[0].info.source}` : " · from _vars"}</div>
+      )}
     </div>
   );
 }
