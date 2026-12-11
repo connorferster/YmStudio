@@ -17,6 +17,8 @@ import type { SchemaInfo } from "./schema";
 
 export const FRONT_MATTER = ["_vars", "_doc", "_style", "_tablestyle", "_data", "_export"];
 const LIST_KEY = /^_(ul|ol)(_.+)?$/;
+/** The editor's key for records that ymprint renders as a table. Never written. */
+export const TABLE_KEY = "#table";
 
 export type EditorBlock =
   | { type: "heading"; props: { level: number }; content: Inline[] }
@@ -38,12 +40,17 @@ function scalarText(v: unknown): string {
   return v == null ? "" : String(v).replace(/\s+$/, "");
 }
 
+/**
+ * A prose string as ymprint reads it: one paragraph per line. In a `>` block a
+ * blank line is one line break in the value, so `>` paragraphs separated by
+ * blank lines arrive here as separate lines.
+ */
 function paragraphs(v: unknown): EditorBlock[] {
   const text = scalarText(v);
   if (!text) return [];
   return text
-    .split(/\n\s*\n/)
-    .map((p) => p.replace(/\s*\n\s*/g, " ").trim())
+    .split("\n")
+    .map((p) => p.trim())
     .filter(Boolean)
     .map((p) => ({ type: "paragraph", content: fromMarkdown(p) }));
 }
@@ -52,32 +59,57 @@ function ymBlock(key: string, value: unknown): EditorBlock {
   return { type: "ym", props: { key, value: JSON.stringify(value ?? null) } };
 }
 
+/**
+ * A `_ul`/`_ol` value, read as ymprint reads it: a string is an item; a nested
+ * sequence is a sub-list (of the item before it); a mapping is an item and its
+ * sub-list (`- one: [a, b]`). Nothing in a list is a block: ymprint would show
+ * `- _info: x` as an item "_info" with "x" under it, and so does the editor.
+ */
 function listItems(node: YNode | null, ordered: boolean, schema: SchemaInfo): EditorBlock[] {
   const type = ordered ? "numberedListItem" : "bulletListItem";
+  const item = (text: unknown, children: EditorBlock[] = []): EditorBlock =>
+    ({ type, content: fromMarkdown(scalarText(text).replace(/\s*\n\s*/g, " ")), children });
+  // ymprint also numbers a mapping's values (keys ignored), for older documents.
+  if (ordered && isMap(node)) return listItems({ items: node.items.map((p) => p.value) } as any, ordered, schema);
+  if (!isSeq(node) && !(node as any)?.items) return [ymBlock(ordered ? "_ol" : "_ul", (node as any)?.toJSON?.() ?? null)];
   const out: EditorBlock[] = [];
-  if (!isSeq(node)) return [ymBlock(ordered ? "_ol" : "_ul", (node as any)?.toJSON?.() ?? null)];
-  for (const item of node.items as YNode[]) {
-    if (isScalar(item)) {
-      out.push({ type, content: fromMarkdown(scalarText(item.value)), children: [] });
-      continue;
+  for (const it of (node as any).items as (YNode | null)[]) {
+    if (it == null || isScalar(it)) out.push(item(isScalar(it) ? it.value : ""));
+    else if (isSeq(it)) {
+      const nested = listItems(it, ordered, schema);
+      const prev = out[out.length - 1] as any;
+      if (prev?.children) prev.children.push(...nested);
+      else out.push(item("", nested));
+    } else if (isMap(it)) {
+      for (const pair of it.items) {
+        const key = isScalar(pair.key) ? pair.key.value : pair.key;
+        const sub = pair.value as YNode | null;
+        const children =
+          sub == null || (isScalar(sub) && sub.value == null) ? []
+          : isSeq(sub) ? listItems(sub, ordered, schema)
+          : listItems({ items: [sub] } as any, ordered, schema);
+        out.push(item(key, children));
+      }
     }
-    // A nested list belongs to the item before it.
-    if (isMap(item) && item.items.length === 1 && LIST_KEY.test(String((item.items[0].key as any)?.value))) {
-      const key = String((item.items[0].key as any).value);
-      const nested = listItems(item.items[0].value as YNode, key.startsWith("_ol"), schema);
-      const prev = out[out.length - 1];
-      if (prev && prev.type !== "ym" && "children" in prev) prev.children.push(...nested);
-      else out.push({ type, content: [], children: nested });
-      continue;
-    }
-    out.push(...nodeToBlocks(item, 1, schema));
   }
   return out;
+}
+
+/**
+ * Records ymprint renders as a table: two or more mappings with the same keys
+ * in the same order, none of them a block key.
+ */
+function isTableData(node: YNode | null | undefined): boolean {
+  if (!isSeq(node) || node.items.length < 2 || !node.items.every((i) => isMap(i))) return false;
+  const shapes = (node.items as any[]).map((m) => m.items.map((p: any) => String(isScalar(p.key) ? p.key.value : p.key)).join("\u0000"));
+  if (shapes.some((k) => k.split("\u0000").some((x: string) => x.startsWith("_")))) return false;
+  return new Set(shapes).size === 1;
 }
 
 function nodeToBlocks(node: YNode | null | undefined, depth: number, schema: SchemaInfo, front?: Record<string, unknown>): EditorBlock[] {
   if (node == null) return [];
   if (isScalar(node)) return paragraphs(node.value);
+  if (isTableData(node)) return [ymBlock(TABLE_KEY, (node as any).toJSON())];
   if (isSeq(node)) return (node.items as YNode[]).flatMap((n) => nodeToBlocks(n, depth, schema));
   if (!isMap(node)) return [];
   const out: EditorBlock[] = [];
@@ -137,16 +169,22 @@ function isEntry(it: unknown): it is Record<string, unknown> {
   return !!it && Object.getPrototypeOf(it) === Object.prototype;
 }
 
+/**
+ * List items as ymprint reads them: an item is a string, and an item with
+ * sub-items is the mapping `{item: [sub-items]}`. Sub-items take the list's own
+ * kind, as ymprint numbers or bullets them.
+ */
 function listToYaml(blocks: EditorBlock[]): Item[] {
   const out: Item[] = [];
   for (const b of blocks) {
-    if (b.type === "ym") {
-      out.push({ [b.props.key]: JSON.parse(b.props.value) });
+    const text = b.type === "ym" ? b.props.key : "content" in b ? toMarkdown(b.content) : "";
+    const children = "children" in b ? b.children : [];
+    if (!children.length) {
+      // A block dragged into a list keeps its value, as an item and sub-item.
+      out.push(b.type === "ym" ? { [text]: JSON.parse(b.props.value) } : prose(text));
       continue;
     }
-    if (b.type !== "bulletListItem" && b.type !== "numberedListItem") continue;
-    out.push(prose(toMarkdown(b.content)));
-    if (b.children.length) out.push(...groupLists(b.children));
+    out.push({ [text]: listToYaml(children) });
   }
   return out;
 }
@@ -164,9 +202,19 @@ function groupLists(blocks: EditorBlock[]): Item[] {
       continue;
     }
     if (b.type === "paragraph") {
-      const text = toMarkdown(b.content);
-      if (text.trim()) out.push(prose(text));
-    } else if (b.type === "ym") out.push({ [b.props.key]: JSON.parse(b.props.value) });
+      // Consecutive paragraphs are one string, a line each: one `>` block with
+      // blank lines between. ymprint renders it as it renders separate items.
+      const texts: string[] = [];
+      while (i < blocks.length && blocks[i].type === "paragraph") {
+        const text = toMarkdown((blocks[i] as { content: Inline[] }).content).trim();
+        if (text) texts.push(text);
+        i++;
+      }
+      if (texts.length) out.push(prose(texts.join("\n")));
+      continue;
+    }
+    // Records are a list item of their own; a section holding only them is unwrapped below.
+    if (b.type === "ym") out.push(b.props.key === TABLE_KEY ? JSON.parse(b.props.value) : { [b.props.key]: JSON.parse(b.props.value) });
     i++;
   }
   return out;
@@ -208,7 +256,11 @@ export function blocksToValue(blocks: EditorBlock[], front: Record<string, unkno
     items.map((it) => {
       if (isEntry(it)) {
         const [[k, v]] = Object.entries(it);
-        if (Array.isArray(v) && !k.startsWith("_")) return { [k]: sectionValue(nullify(v)) };
+        if (Array.isArray(v) && !k.startsWith("_")) {
+          const inner = nullify(v);
+          // A section of records alone: the records are its value, as written by hand.
+          return { [k]: inner.length === 1 && Array.isArray(inner[0]) ? inner[0] : sectionValue(inner) };
+        }
       }
       return it;
     });
@@ -245,6 +297,21 @@ function indentOf(path: readonly unknown[], key: unknown): number {
   return indent;
 }
 
+const CODE_BLOCK = /^_(hc|py|code)(_.+)?$/;
+
+/**
+ * Whether a multi-line string inside a block's value is prose (a two-paragraph
+ * `_info`), as opposed to code or front matter, which keep their lines with `|`.
+ */
+function isProseValue(path: readonly unknown[], text: string): boolean {
+  const keys = path.filter((n: any) => n && "key" in n && "value" in n).map((n: any) => String(isScalar(n.key) ? n.key.value : n.key));
+  const block = [...keys].reverse().find((k) => k.startsWith("_"));
+  if (!block || FRONT_MATTER.includes(block) || CODE_BLOCK.test(block)) return false;
+  if (keys[keys.length - 1] === "source" || keys[keys.length - 1] === "data") return false;
+  // Indented lines are layout, not prose.
+  return !/^[ \t]/m.test(text) && !/\n\s*\n/.test(text);
+}
+
 /**
  * How each string is written, so a file stays easy to edit by hand:
  *   - code and other text with line breaks: `|`, exactly as typed
@@ -260,13 +327,17 @@ function styleStrings(body: Document, lineWidth: number) {
       if (key === "key" || typeof node.value !== "string") return;
       const text = node.value;
       if (text.includes("\n")) {
-        node.type = Scalar.BLOCK_LITERAL;
+        if (PROSE.has(node) || isProseValue(path, text)) {
+          // Paragraphs a line each: `>` writes a blank line between them.
+          node.type = Scalar.BLOCK_FOLDED;
+          if (PROSE.has(node)) node.value = text.replace(/\n*$/, "\n");
+        } else node.type = Scalar.BLOCK_LITERAL;
         return;
       }
       if (!text || text !== text.trim()) return;
       let readsAs: unknown = text;
       try {
-        readsAs = parse(text);
+        readsAs = parse(text, { logLevel: "silent" });
       } catch {
         /* not valid as plain YAML: needs quoting, so it's folded below */
       }

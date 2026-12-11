@@ -143,13 +143,39 @@ describe.runIf(ymls.length)("ymprint examples", () => {
   }
 });
 
+describe("lists, as ymprint reads them", () => {
+  const save = (yaml: string) => serializeYmDocument(parseYmDocument(yaml, schema));
+  it("reads a nested sequence as sub-items of the item before it", () => {
+    const doc = parseYmDocument("R:\n  - _ul:\n      - One\n      - - Two a\n        - Two b\n      - Three\n", schema);
+    const items = doc.blocks.filter((b) => b.type === "bulletListItem") as any[];
+    expect(items.map((b) => b.content[0]?.text)).toEqual(["One", "Three"]);
+    expect(items[0].children.map((c: any) => c.content[0].text)).toEqual(["Two a", "Two b"]);
+  });
+  it("saves sub-items in ymprint's mapping form, never as a nested _ul", () => {
+    const saved = save("R:\n  - _ul:\n      - One\n      - - Two a\n        - Two b\n      - Three\n");
+    expect(parse(saved).R).toEqual([{ _ul: [{ One: ["Two a", "Two b"] }, "Three"] }]);
+    expect(saved).not.toMatch(/- _ul:[\s\S]*- _ul:/);
+  });
+  it("reads the mapping form and a bare value under an item", () => {
+    const saved = save("R:\n  - _ol:\n      - First:\n          - a\n      - Second: b\n      - Third:\n");
+    expect(parse(saved).R).toEqual([{ _ol: [{ First: ["a"] }, { Second: ["b"] }, "Third"] }]);
+  });
+  it("treats a block key inside a list as an item, as ymprint does", () => {
+    expect(parse(save("R:\n  - _ul:\n      - _info: x\n")).R).toEqual([{ _ul: [{ _info: ["x"] }] }]);
+  });
+});
+
 describe("string styles", () => {
   const save = (yaml: string, lineWidth?: number) =>
     serializeYmDocument(parseYmDocument(yaml, schema), lineWidth ? { lineWidth } : {});
+  // Rules between paragraphs keep each one its own string.
   const out = save(`Report:
   - Plain short paragraph.
+  - _hrule:
   - "**3 December**: the deck was inspected. Handrails were loose # at two posts."
+  - _hrule:
   - "Note: bearings - clean."
+  - _hrule:
   - This paragraph is long enough that it would run past the eighty column limit if it stayed on one line.
   - _ul:
     - Short item.
@@ -188,6 +214,27 @@ describe("string styles", () => {
     expect(out).toContain("source: |\n");
     expect(out).not.toMatch(/^\s*- ["']/m); // no quoted prose anywhere
   });
+  it("reads a > block's paragraphs, one per line, as ymprint does", () => {
+    const doc = parseYmDocument("Report:\n  - >\n    First paragraph,\n    wrapped.\n\n    Second paragraph.\n", schema);
+    expect(doc.blocks.filter((b) => b.type === "paragraph").length).toBe(2);
+  });
+  it("keeps consecutive paragraphs together in one > block", () => {
+    const src = "Report:\n  - >\n    First paragraph.\n\n    Second **one**: with a colon.\n  - _hrule:\n  - Third.\n";
+    const saved = save(src);
+    expect(saved).toBe("Report:\n  - >\n    First paragraph.\n\n    Second **one**: with a colon.\n  - _hrule: null\n  - Third.\n");
+    // As ymprint reads it: a paragraph per line
+    expect(parse(saved).Report[0]).toBe("First paragraph.\nSecond **one**: with a colon.\n");
+    expect(save(saved)).toBe(saved);
+  });
+  it("merges separate paragraph items in a row into one block", () => {
+    expect(parse(save("Report:\n  - One.\n  - Two.\n")).Report).toEqual(["One.\nTwo.\n"]);
+  });
+  it("folds multi-paragraph prose in a block value with >-, and keeps code literal", () => {
+    const saved = save("R:\n  - _info: \"First.\\nSecond.\"\n  - _hc: \"x = 1\\ny = 2\"\n");
+    expect(saved).toContain("_info: >-\n");
+    expect(saved).toContain("_hc: |-\n");
+    expect(parse(saved).R[0]._info).toBe("First.\nSecond.");
+  });
   it("wraps at a configurable width", () => {
     const narrow = save("Report:\n  - A sentence of moderate length, about fifty chars.\n", 40);
     expect(narrow).toContain("  - >\n");
@@ -216,4 +263,23 @@ describe.runIf(ymls.length)("ymprint examples keep their values", () => {
       });
     }
   }
+});
+
+describe("records ymprint renders as a table", () => {
+  const src = "Items observed:\n  - Item: 12.01\n    Where: Stairs\n  - Item: 12.02\n    Where: Kitchen\n";
+  it("reads them as one table card", () => {
+    const doc = parseYmDocument(src, schema);
+    expect(doc.blocks.map((b) => (b.type === "ym" ? b.props.key : b.type))).toEqual(["heading", "#table"]);
+  });
+  it("writes them back as the section's value", () => {
+    expect(parse(serializeYmDocument(parseYmDocument(src, schema)))).toEqual(parse(src));
+  });
+  it("writes them as a list item when the section holds more", () => {
+    const saved = serializeYmDocument(parseYmDocument("S:\n  - Intro.\n  - - {a: 1, b: 2}\n    - {a: 3, b: 4}\n", schema));
+    expect(parse(saved)).toEqual({ S: ["Intro.", [{ a: 1, b: 2 }, { a: 3, b: 4 }]] });
+  });
+  it("leaves a single mapping, or block keys, as sections and blocks", () => {
+    const doc = parseYmDocument("S:\n  - _info: a\n  - _info: b\n", schema);
+    expect(doc.blocks.filter((b) => b.type === "ym").map((b: any) => b.props.key)).toEqual(["_info", "_info"]);
+  });
 });

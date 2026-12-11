@@ -6,6 +6,7 @@ import { createReactBlockSpec } from "@blocknote/react";
 import { useState, type ReactNode } from "react";
 import { parse, stringify } from "yaml";
 import type { BlockSpec, FieldSpec } from "../core/schema";
+import { TABLE_KEY } from "../core/yamlDoc";
 import { useEnv } from "./store";
 
 export const ymBlock = createReactBlockSpec(
@@ -43,6 +44,7 @@ const stop = {
 
 function YmCard({ blockKey, value, onChange }: { blockKey: string; value: unknown; onChange: (v: unknown) => void }) {
   const { schema } = useEnv();
+  if (blockKey === TABLE_KEY) return <RecordsCard rows={value} onChange={onChange} />;
   const hit = schema?.match(blockKey);
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
   return (
@@ -193,6 +195,46 @@ function ImagePreview({ source, ratio }: { source: string; ratio: number }) {
       ) : (
         <img src={url} alt={source} style={{ width: `${Math.min(1, Math.max(0.1, ratio || 1)) * 100}%` }} onError={() => setFailed(url)} />
       )}
+    </div>
+  );
+}
+
+/**
+ * Records under a heading, which ymprint renders as a table: edited as a grid.
+ * A cell that held a number stays a number while what's typed reads as one.
+ */
+function RecordsCard({ rows, onChange }: { rows: unknown; onChange: (v: unknown) => void }) {
+  const list = Array.isArray(rows) ? (rows as Record<string, unknown>[]) : [];
+  const cols = Object.keys(list[0] ?? {});
+  const setCell = (r: number, c: string, text: string) => {
+    const old = list[r][c];
+    const n = Number(text);
+    const v = typeof old === "number" && text.trim() !== "" && Number.isFinite(n) ? n : text;
+    onChange(list.map((row, i) => (i === r ? { ...row, [c]: v } : row)));
+  };
+  return (
+    <div className="ym-card ym-records" contentEditable={false}>
+      <div className="ym-head">
+        <span className="ym-title">Table</span>
+        <span className="ym-desc">Records with the same fields, which ymprint lays out as a table.</span>
+      </div>
+      <div className="ym-grid-wrap">
+        <table className="ym-grid">
+          <thead><tr>{cols.map((c) => <th key={c}>{c}</th>)}<th aria-label="Remove row" /></tr></thead>
+          <tbody>
+            {list.map((row, r) => (
+              <tr key={r}>
+                {cols.map((c) => (
+                  <td key={c}><input {...stop} value={row[c] == null ? "" : String(row[c])} onChange={(e) => setCell(r, c, e.target.value)} /></td>
+                ))}
+                <td><button className="ym-x" title="Remove row" disabled={list.length <= 2}
+                  onClick={() => onChange(list.filter((_, i) => i !== r))}>×</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <button className="ym-add" onClick={() => onChange([...list, Object.fromEntries(cols.map((c) => [c, ""]))])}>Add row</button>
     </div>
   );
 }
