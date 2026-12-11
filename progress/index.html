@@ -59,7 +59,17 @@ li{margin-bottom:6px;max-width:66ch}
 .idea{border:1px solid var(--line);border-radius:8px;padding:14px 16px}
 .idea p{font-size:15px;margin:0}
 .tag{font-size:12px;font-weight:600;padding:1px 8px;border-radius:999px;background:var(--mist);color:light-dark(#006b3e,#7fe0b0);margin-left:6px;vertical-align:2px}
+.set{display:flex;align-items:baseline;gap:12px;padding:26px 0 6px;border-bottom:2px solid var(--ink)}
+.set h3{font-size:20px;margin:0}
+.set span{color:var(--mute);font-size:14px}
+.entry.demo>div:last-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px 28px;align-items:start}
+.entry.demo video,.entry.demo img{width:100%;border-radius:8px;display:block;border:1px solid var(--line);background:#000}
+.entry.demo img{background:#fff}
+.entry.demo figure{margin:0}
+.entry.demo figcaption{font-size:13px;color:var(--mute);margin-top:6px}
+.compare td:first-child{font-weight:600;white-space:nowrap}
 @media(max-width:800px){.clip,.top .wrap,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.entry.demo>div:last-child{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.entry{grid-template-columns:minmax(0,1fr)}table{font-size:13px}}
 @media(prefers-reduced-motion:reduce){.clip video{animation:none}}
 </style>
@@ -68,14 +78,15 @@ li{margin-bottom:6px;max-width:66ch}
 
 <section class="band top"><div class="wrap">
   <div>
-    <span class="status">Milestone 2: desktop shell built</span>
+    <span class="status">Milestone 3: data features built</span>
     <h1 style="margin-top:14px">A block editor that writes ymprint YAML</h1>
     <p class="lede">A local desktop app on BlockNote. Every slash command is a ymprint block, read from the schema <code>ym schema</code> writes. The YAML file is the save format. A pasted image is saved to <code>_graphics/</code> and becomes an <code>_img</code> block. One key renders the PDF beside the editor.</p>
   </div>
   <div class="facts">
     <div><b>20</b><span>blocks in the slash menu, from the schema</span></div>
     <div><b>1.3 s</b><span>edit to rendered PDF</span></div>
-    <div><b>63 / 63</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>95 / 95</b><span>tests, incl. every ymprint example</span></div>
+    <div><b>4</b><span>data features: variables, grids, paste, raw YAML</span></div>
   </div>
 </div></section>
 
@@ -108,7 +119,10 @@ li{margin-bottom:6px;max-width:66ch}
         <tr><td>A string</td><td>A paragraph; <code>**bold**</code>, <code>*italic*</code>, <code>`code`</code> and links become styling</td></tr>
         <tr><td><code>_ul</code>, <code>_ol</code></td><td>Bullet and numbered lists, nested lists included</td></tr>
         <tr><td><code>_img</code>, <code>_hc</code>, <code>_info</code>, …</td><td>A block card with a form generated from the schema</td></tr>
-        <tr><td><code>_doc</code>, <code>_vars</code>, <code>_style</code>…</td><td>The front matter tab, kept as YAML</td></tr>
+        <tr><td><code>_vars</code></td><td>The Variables tab: a name and value table, docked or in its own window</td></tr>
+        <tr><td><code>_doc</code>, <code>_style</code>, <code>_data</code>…</td><td>The front matter tab, kept as YAML</td></tr>
+        <tr><td>A list of records (<code>_table</code> data)</td><td>A spreadsheet grid, or a <code>$var</code> with its rows previewed</td></tr>
+        <tr><td>The whole file</td><td>The YAML tab, now editable: valid edits update the blocks</td></tr>
         <tr><td>Anything else (<code>_include</code>, unknown keys)</td><td>A raw YAML card, so nothing is lost</td></tr>
       </tbody>
     </table></div>
@@ -130,9 +144,9 @@ li{margin-bottom:6px;max-width:66ch}
   <div class="ideas">
     <div class="idea"><h3>Electron shell <span class="tag">built, untried</span></h3><p>The desktop app around the same UI: native open dialogs, recent files, the clipboard and dropped files straight from the OS. Next: try it on a desktop, then package it for Windows, macOS and Linux.</p></div>
     <div class="idea"><h3>Live preview <span class="tag">next</span></h3><p>Render on save, or a second after typing stops, the way <code>ym live</code> does, with each block's errors shown on the block itself.</p></div>
-    <div class="idea"><h3>Variables in context</h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
-    <div class="idea"><h3>Tables as grids</h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
-    <div class="idea"><h3>Paste anything</h3><p>Paste a table from Excel as <code>_table</code>, Python as <code>_py</code>, a calc as <code>_hc</code>, a URL to an image as a downloaded <code>_img</code>.</p></div>
+    <div class="idea"><h3>Variables in context <span class="tag">built</span></h3><p>Complete <code>$var</code> and <code>{{ }}</code> from <code>_vars</code>, <code>_data</code> and what earlier <code>_py</code> blocks define; show each value on hover.</p></div>
+    <div class="idea"><h3>Tables as grids <span class="tag">built</span></h3><p><code>_table</code> data edited as a spreadsheet grid; paste cells from Excel to create one.</p></div>
+    <div class="idea"><h3>Paste anything <span class="tag">built</span></h3><p>Paste a table from Excel as <code>_table</code>, Python as <code>_py</code>, a calc as <code>_hc</code>, a URL to an image as a downloaded <code>_img</code>.</p></div>
     <div class="idea"><h3>Keep comments</h3><p>Edit the parsed YAML document in place rather than regenerating it, so comments and styling survive.</p></div>
     <div class="idea"><h3>Project aware</h3><p>Open a ymproj project: its documents in a sidebar, <code>ymproj add</code> from the app, <code>ym build</code> with progress.</p></div>
     <div class="idea"><h3>Click to source</h3><p>Click on a PDF page to jump to the block that made it, and back.</p></div>
@@ -142,6 +156,69 @@ li{margin-bottom:6px;max-width:66ch}
 <section class="band" style="padding-top:0"><div class="wrap">
   <h2>Log</h2>
   <div class="log">
+    <div class="set"><h3>Set 2 · Data</h3><span>variables, tables, pasting, and the raw YAML</span></div>
+
+    <div class="entry demo"><div class="when">Dec 11<span>variables</span></div><div>
+      <div>
+        <p><b>Values come from a real render.</b> A <code>$var</code> can name a <code>_vars</code> entry, a lazily loaded <code>_data</code> source, or something a <code>_py</code> or <code>_hc</code> block computes. So the editor asks ymprint itself. A small script renders the unsaved text once in ymprint's own environment, with an <code>on_context</code> hook and every block converter wrapped. It reports each variable's value, type and source, and which names exist before each block. That takes 1 to 3 s, and runs a moment after typing stops.</p>
+        <p>I tried three ways to use that report. All three are built:</p>
+        <div class="scroll"><table class="compare">
+          <tbody>
+            <tr><td>Inline</td><td><code>{{</code> in prose and <code>$</code> in block fields complete names and paths (<code>$members[0].size</code>). Each suggestion shows its value, and a field holding a <code>$var</code> shows what it resolves to. This is the one you'd use most.</td></tr>
+            <tr><td>Inspector</td><td>The Variables tab lists every variable with its value and source (<code>_vars</code>, data, <code>_py</code>, <code>_hc</code>), and you can unfold lists and mappings. <b>At cursor</b> hides names that don't exist yet where the cursor is. Clicking a name inserts it.</td></tr>
+            <tr><td>Separate window</td><td>The <code>_vars</code> table pops out into its own window that stays in sync with the editor, for a second screen. Values are YAML, so <code>6</code> stays a number and <code>[pin, roller]</code> is a list.</td></tr>
+          </tbody>
+        </table></div>
+        <p><b>My take:</b> inline plus the docked tab cover most of the need. The pop-out window helps when <code>_vars</code> are the inputs being tuned. In Electron it opens as a real child window, which isn't tried yet because there's no display here. Not done: values on hover over <code>{{ }}</code> in prose.</p>
+      </div>
+      <div>
+        <video src="media/vars.webm" autoplay muted loop playsinline controls></video>
+        <figure style="margin-top:14px"><img src="media/vars-window.png" alt="The _vars editor in its own window: four variables with names, YAML values and types" width="640" height="760" style="max-width:340px"><figcaption>The <code>_vars</code> editor popped out into its own window.</figcaption></figure>
+      </div>
+    </div></div>
+
+    <div class="entry demo"><div class="when">Dec 11<span>tables as grids</span></div><div>
+      <div>
+        <p>Any block field whose schema takes a list of mappings is now a grid; today that's <code>_table</code>'s <code>data</code>, and bare records tables use the same grid.</p>
+        <ul>
+          <li><b>Cells are typed.</b> Numbers stay numbers in the YAML, <code>1,100</code> becomes 1100, and codes like <code>007</code> stay text.</li>
+          <li><b>Columns</b> can be renamed, added, moved and removed.</li>
+          <li><b>Pasting from Excel or Sheets</b> fills cells from the focused one and adds rows and columns as needed, quoted multi-line cells included. <b>Copy cells</b> goes back the other way.</li>
+          <li><b>When <code>data</code> is a <code>$var</code></b>, its rows are previewed read-only from the inspection. One click copies them into the document to edit.</li>
+        </ul>
+        <p class="muted">Known limit: previewed rows arrive as JSON, so a float such as <code>6.0</code> is copied in as <code>6</code>.</p>
+      </div>
+      <video src="media/grid.webm" autoplay muted loop playsinline controls></video>
+    </div></div>
+
+    <div class="entry demo"><div class="when">Dec 11<span>paste anything</span></div><div>
+      <div>
+        <p>Ctrl V now makes the block the clipboard obviously holds:</p>
+        <ul>
+          <li><b>Spreadsheet, Word or web tables</b> become a <code>_table</code> block.</li>
+          <li><b>Code</b> becomes <code>_hc</code> when every line is an assignment, otherwise <code>_py</code>. It is recognized from VS Code's clipboard data or from the text's shape.</li>
+          <li><b>YAML copied from another ymprint document</b> becomes its blocks.</li>
+          <li><b>An image URL</b> is downloaded into <code>_graphics/</code> and becomes an <code>_img</code>.</li>
+        </ul>
+        <p><b>A wrong guess costs one click.</b> A toast after the paste lists the other kinds, plain text included, and swaps the block in place. Prose is left alone: text with a colon or an equals sign isn't treated as YAML or code unless it names a known block or every line is code-shaped.</p>
+      </div>
+      <video src="media/smartpaste.webm" autoplay muted loop playsinline controls></video>
+    </div></div>
+
+    <div class="entry demo"><div class="when">Dec 11<span>editable YAML</span></div><div>
+      <div>
+        <p>The YAML tab is now an editor (CodeMirror). A pause after typing, valid YAML updates the blocks, replacing only the top-level blocks that changed. Everything else keeps its place, and the changed block flashes.</p>
+        <ul>
+          <li><b>Invalid YAML</b> leaves the blocks alone, and the error is shown on its line.</li>
+          <li><b>Front matter edits</b> flow through too: changing <code>span</code> in <code>_vars</code> re-runs the document, and <code>M_f</code> becomes 32 kN·m in the inspector.</li>
+          <li><b>While you type in the YAML</b>, it isn't reformatted under the cursor. Leaving the pane shows it as it will be saved.</li>
+        </ul>
+        <p class="muted">Found while recording: a YAML edit that changed only the front matter didn't re-run the document, so values went stale. Fixed.</p>
+      </div>
+      <video src="media/yaml.webm" autoplay muted loop playsinline controls></video>
+    </div></div>
+
+    <div class="set"><h3>Set 1 · Editor and YAML</h3><span>the block editor, images, rendering, and how the YAML is written</span></div>
     <div class="entry"><div class="when">Dec 11<span>fidelity</span></div><div>
       <p>Paragraphs in a row now save as one <code>&gt;</code> block with blank lines between them, the way ymprint's examples are written. Checking that against ymprint's own rendering found three places where the editor read YAML differently from ymprint. All are fixed:</p>
       <ul>
