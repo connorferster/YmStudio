@@ -1,0 +1,40 @@
+import { chromium } from "@playwright/test";
+const b = await chromium.launch();
+const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } });
+const p = await ctx.newPage();
+const errs = [];
+p.on("pageerror", (e) => errs.push(String(e)));
+p.on("console", (m) => m.type() === "error" && errs.push(m.text()));
+await p.goto("http://127.0.0.1:5173/");
+await p.waitForSelector(".ym-card", { timeout: 20000 });
+await p.getByRole("button", { name: "Variables" }).click();
+await p.waitForSelector(".tree li", { timeout: 60000 });
+console.log("panel:", await p.textContent(".vp-status"));
+console.log("rows:", await p.$$eval(".tree > li .row", (r) => r.map((x) => x.innerText.replace(/\s+/g, " ")).join(" | ")));
+await p.screenshot({ path: "demos/out/vars-panel.png" });
+// $ completion in the _table data field
+const field = await p.locator(".ym-card .var-input input[value=\"$members\"]").first().elementHandle();
+await field.click(); await field.press("End"); await field.press("Backspace"); await field.press("Backspace");
+console.log("menu:", await p.$$eval(".var-menu li", (r) => r.map((x) => x.innerText.replace(/\s+/g, " "))));
+await field.press("Enter");
+console.log("field now:", await field.inputValue(), "|", await p.locator(".var-value").first().textContent());
+// {{ in a paragraph
+const para = p.locator(".bn-block-content[data-content-type=paragraph]").last();
+await para.click(); await p.keyboard.press("End"); await p.keyboard.type(" Span {{sp");
+await p.waitForTimeout(400);
+console.log("{{ menu:", await p.$$eval(".bn-suggestion-menu-item", (r) => r.map((x) => x.innerText.replace(/\s+/g, " "))));
+await p.keyboard.press("Enter");
+await p.waitForTimeout(300);
+console.log("yaml has:", (await p.getByRole("button", { name: "YAML" }).click(), (await p.textContent("[data-testid=yaml]")).match(/Span \{\{[^}]*\}\}/)?.[0]));
+// pop out
+await p.getByRole("button", { name: "Variables" }).click();
+const [pop] = await Promise.all([ctx.waitForEvent("page"), p.getByRole("button", { name: /Pop out/ }).click()]);
+await pop.waitForSelector(".vars-editor tbody tr", { timeout: 10000 });
+const spanInput = pop.locator(".vars-editor tbody tr").nth(1).locator("td").nth(1).locator("input");
+await spanInput.fill("7.5");
+await p.waitForTimeout(400);
+await p.getByRole("button", { name: "YAML" }).click();
+console.log("main yaml span:", (await p.textContent("[data-testid=yaml]")).match(/span: .*/)?.[0]);
+await pop.screenshot({ path: "demos/out/vars-window.png" });
+console.log("errors:", errs.filter((e) => !e.includes("viewport")).slice(0, 5));
+await b.close();

@@ -27,5 +27,7 @@ export const httpHost: Host = {
   saveImage: (docPath, data, name) =>
     call(`image?${q({ doc: docPath, mime: data.type, ...(name ? { name } : {}) })}`, { method: "POST", body: data }),
   assetUrl: (docPath, source) => `/api/asset?${q({ doc: docPath, source })}`,
+  inspectVars: (docPath, text) =>
+    call("vars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text }) }),
   renderPdf: (docPath) => call("render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath }) }),
 };

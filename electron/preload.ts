@@ -15,5 +15,6 @@ contextBridge.exposeInMainWorld("ymBridge", {
   schema: (doc: string) => invoke("schema", doc),
   image: (doc: string, bytes: Uint8Array, mime: string, name?: string) => invoke("image", doc, bytes, mime, name),
   render: (doc: string) => invoke("render", doc),
+  vars: (doc: string, text: string) => invoke("vars", doc, text),
   onMenu: (fn: (action: string) => void) => ipcRenderer.on("ym:menu", (_e, action) => fn(action)),
 });

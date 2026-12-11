@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { availableAt, complete, parsePath, partialAt, resolvePath } from "../src/core/vars";
+import type { VarInfo, VarReport } from "../src/host/host";
+
+const vars: VarInfo[] = [
+  { name: "span", type: "int", repr: "6", source: "_vars", json: 6 },
+  { name: "beam", type: "dict", repr: "{...}", source: "_vars", length: 2, children: [
+    { name: "span", type: "float", repr: "6.0", step: "item" },
+    { name: "supports", type: "list", repr: "['pin', 'roller']", step: "item", length: 2, children: [
+      { name: "0", type: "str", repr: "pin", step: "index" },
+      { name: "1", type: "str", repr: "roller", step: "index" },
+    ] },
+  ] },
+  { name: "M_f", type: "Physical", repr: "18.000 kN·m", source: "_hc" },
+  { name: "si", type: "module", repr: "forallpeople", source: "_py" },
+  { name: "my key", type: "str", repr: "x" },
+];
+
+describe("$var paths", () => {
+  it("parses ymprint's path forms", () => {
+    expect(parsePath("$beam.supports[0]")).toEqual(["beam", "supports", "0"]);
+    expect(parsePath("$beam['span']")).toEqual(["beam", "span"]);
+    expect(parsePath("$loads.0")).toEqual(["loads", "0"]);
+    expect(parsePath("$9bad")).toBeNull();
+  });
+  it("resolves paths, including negative indexes", () => {
+    expect(resolvePath(vars, "$beam.supports[1]")?.repr).toBe("roller");
+    expect(resolvePath(vars, "$beam.supports[-1]")?.repr).toBe("roller");
+    expect(resolvePath(vars, "$beam['span']")?.repr).toBe("6.0");
+    expect(resolvePath(vars, "$nope")).toBeUndefined();
+  });
+  it("completes names, then children, and skips modules", () => {
+    expect(complete(vars, "$").map((c) => c.label)).toEqual(["span", "beam", "M_f", "my key"]);
+    expect(complete(vars, "$b").map((c) => c.insert)).toEqual(["$beam"]);
+    expect(complete(vars, "$beam.").map((c) => c.insert)).toEqual(["$beam.span", "$beam.supports"]);
+    expect(complete(vars, "$beam.supports.").map((c) => c.insert)).toEqual(["$beam.supports[0]", "$beam.supports[1]"]);
+    expect(complete(vars, "", undefined, "").map((c) => c.insert)[0]).toBe("span");
+  });
+  it("limits the top level to what exists at that point", () => {
+    expect(complete(vars, "$", new Set(["span"])).map((c) => c.label)).toEqual(["span"]);
+  });
+  it("finds the partial path before the caret", () => {
+    expect(partialAt("width $beam.sp", 14)).toEqual({ start: 6, partial: "$beam.sp" });
+    expect(partialAt("no var", 6)).toBeNull();
+  });
+  it("knows which names a block can use, by key and order", () => {
+    const report: VarReport = {
+      vars, error: null,
+      blocks: [
+        { key: "_py", available: ["span", "beam"], defined: ["M_f"] },
+        { key: "_hc", available: ["span", "beam", "M_f"], defined: [] },
+      ],
+    };
+    expect([...availableAt(report, "_hc", 0)!].sort()).toEqual(["M_f", "beam", "span"]);
+    expect(availableAt(report, "_py", 0)!.has("M_f")).toBe(false);
+    expect(availableAt(report, "_hc", 3)).toBeUndefined();
+  });
+});
+
+import { readVars, writeVars } from "../src/core/frontVars";
+describe("_vars rows", () => {
+  const front = "_doc:\n  body:\n    font: NotoSans\n_vars:\n  span: 6\n  bridge: Mill Creek\n  beam: {span: 6, supports: [pin, roller]}\n";
+  it("reads values as YAML text", () => {
+    expect(readVars(front)).toEqual([
+      { name: "span", text: "6" },
+      { name: "bridge", text: "Mill Creek" },
+      { name: "beam", text: "{span: 6, supports: [pin, roller]}" },
+    ]);
+  });
+  it("writes them back, keeping types and the other front matter keys", () => {
+    const out = writeVars(front, [{ name: "span", text: "7.5" }, { name: "bridge", text: "'42'" }]);
+    expect(out).toContain("font: NotoSans");
+    expect(out).toContain("span: 7.5");
+    expect(out).toContain('bridge: "42"');
+    expect(out).not.toContain("beam");
+  });
+  it("drops _vars when no rows are left, and rejects bad YAML", () => {
+    expect(writeVars(front, [])).not.toContain("_vars");
+    expect(() => writeVars(front, [{ name: "x", text: "[1, 2" }])).toThrow();
+  });
+});

@@ -22,5 +22,27 @@ export interface Host {
   /** A URL the editor can show for an image `source` of the document. */
   assetUrl(docPath: string, source: string): string;
   renderPdf(docPath: string): Promise<RenderResult>;
+  /** Renders the unsaved text once and reports its variables. */
+  inspectVars(docPath: string, text: string): Promise<VarReport>;
+}
+
+export interface VarInfo {
+  name: string;
+  type: string;
+  repr: string;
+  /** "_vars", "_data", "ym", "import", or the block that created it ("_py") */
+  source?: string;
+  json?: string | number | boolean | null;
+  children?: VarInfo[];
+  length?: number;
+  /** For a child: how it's reached, "item" ($x['k'] or $x.k), "index" ($x[0]) or "attr" */
+  step?: "item" | "index" | "attr";
+}
+
+export interface VarReport {
+  vars: VarInfo[];
+  /** Each block as it ran: the variables it could use, and those it created */
+  blocks: { key: string; available: string[]; defined: string[] }[];
+  error: string | null;
 }
 

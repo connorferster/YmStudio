@@ -15,8 +15,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
 import { DEFAULT_LINE_WIDTH, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
-import type { Host, RenderResult } from "../host/host";
-import { getEnv, setEnv } from "./store";
+import { availableAt, complete } from "../core/vars";
+import type { Host, RenderResult, VarReport } from "../host/host";
+import { getEnv, setEnv, useEnv } from "./store";
+import { Inspector } from "./vars/Inspector";
+import { VarsEditor } from "./vars/VarsEditor";
+import type { VarsMessage } from "./vars/VarsWindow";
 import { ymBlock } from "./YmBlock";
 
 /** Only what a ymprint document can hold: no tables, media, colours or underline. */
@@ -150,7 +154,12 @@ export function App({ host }: { host: Host }) {
   const [yaml, setYaml] = useState("");
   const [savedYaml, setSavedYaml] = useState("");
   const [status, setStatus] = useState("Opening…");
-  const [panel, setPanel] = useState<"yaml" | "pdf" | "settings">("yaml");
+  const [panel, setPanel] = useState<"yaml" | "pdf" | "vars" | "settings">("yaml");
+  const { vars } = useEnv();
+  const [varsBusy, setVarsBusy] = useState(false);
+  const [varsError, setVarsError] = useState<string | null>(null);
+  const [cursorId, setCursorId] = useState<string | null>(null);
+  const afterBlock = useRef(new Map<string, Set<string>>());
   const [lineWidth, setLineWidth] = useState(storedLineWidth);
   const widthRef = useRef(lineWidth);
   widthRef.current = lineWidth;
@@ -186,8 +195,10 @@ export function App({ host }: { host: Host }) {
       setYaml(normalized);
       setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
       setStatus(`${si.blocks.length} blocks from ${sch.from.split("/").pop()}`);
+      setEnv({ vars: null });
+      scheduleInspect(0);
     },
-    [editor, host],
+    [editor, host], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   useEffect(() => {
@@ -208,6 +219,131 @@ export function App({ host }: { host: Host }) {
     if (!doc) return "";
     return serializeYmDocument({ ...doc, blocks: fromEditor(editor.document) }, { lineWidth });
   }, [doc, editor, lineWidth]);
+
+  // --- variables ------------------------------------------------------------------
+
+  /** Which names each ym block can use, and which exist after it, from a report. */
+  const indexAvailability = useCallback((report: VarReport | null) => {
+    const before = new Map<string, Set<string>>();
+    const after = new Map<string, Set<string>>();
+    if (report) {
+      const seen: Record<string, number> = {};
+      const walk = (blocks: any[]) => {
+        for (const b of blocks) {
+          if (b.type === "ym") {
+            const key = b.props.key;
+            const nth = (seen[key] = (seen[key] ?? -1) + 1);
+            const avail = availableAt(report, key, nth);
+            if (avail) {
+              before.set(b.id, avail);
+              const run = report.blocks.filter((r) => r.key === key)[nth];
+              after.set(b.id, new Set([...avail, ...(run?.defined ?? [])]));
+            }
+          }
+          walk(b.children ?? []);
+        }
+      };
+      walk(editor.document);
+    }
+    afterBlock.current = after;
+    setEnv({ availableByBlock: before });
+  }, [editor]);
+
+  // Inspection renders the unsaved text, so it runs a moment after typing stops.
+  const inspectSeq = useRef(0);
+  const inspectTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const inspect = useCallback(async () => {
+    const { host: h, docPath: d } = getEnv();
+    if (!h || !d) return;
+    const seq = ++inspectSeq.current;
+    setVarsBusy(true);
+    try {
+      const report = await h.inspectVars(d, currentRef.current());
+      if (seq !== inspectSeq.current) return;
+      setEnv({ vars: report });
+      indexAvailability(report);
+      setVarsError(report.error);
+    } catch (e: any) {
+      if (seq === inspectSeq.current) setVarsError(String(e.message));
+    } finally {
+      if (seq === inspectSeq.current) setVarsBusy(false);
+    }
+  }, [indexAvailability]);
+  const scheduleInspect = (ms = 1500) => {
+    clearTimeout(inspectTimer.current);
+    inspectTimer.current = setTimeout(() => inspect(), ms);
+  };
+  const currentRef = useRef(current);
+  currentRef.current = current;
+
+  // The names a `{{ }}` or `$var` at the cursor can use.
+  const atCursor = useMemo(() => {
+    if (!vars) return null;
+    const base = new Set(vars.vars.filter((v) => ["_vars", "_data", "ym"].includes(v.source ?? "")).map((v) => v.name));
+    if (!cursorId) return base;
+    const own = getEnv().availableByBlock.get(cursorId);
+    if (own) return own;
+    let last: Set<string> | null = null;
+    const walk = (blocks: any[]): boolean => {
+      for (const b of blocks) {
+        if (b.id === cursorId) return true;
+        if (b.type === "ym" && afterBlock.current.has(b.id)) last = afterBlock.current.get(b.id)!;
+        if (walk(b.children ?? [])) return true;
+      }
+      return false;
+    };
+    walk(editor.document);
+    return last ?? base;
+  }, [vars, cursorId, editor]);
+
+  const insertVar = (path: string) => {
+    editor.focus();
+    editor.insertInlineContent(`{{ ${path} }}`);
+  };
+
+  const applyFront = (front: string) => {
+    if (!doc) return;
+    const next = { ...doc, front };
+    setDoc(next);
+    setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth }));
+    scheduleInspect();
+  };
+
+  // The `_vars` editor in its own window, talking to this one with postMessage.
+  const popup = useRef<Window | null>(null);
+  const sendState = () => {
+    if (!popup.current || popup.current.closed || !doc || !docPath) return;
+    popup.current.postMessage({ type: "vars:state", front: doc.front, vars: getEnv().vars, doc: docPath } satisfies VarsMessage, "*");
+  };
+  const popOut = () => {
+    popup.current = window.open("?view=vars", "ym-vars", "width=640,height=760");
+  };
+  useEffect(() => {
+    const onMessage = (e: MessageEvent<VarsMessage>) => {
+      if (!popup.current || e.source !== popup.current) return;
+      if (e.data?.type === "vars:hello") sendState();
+      if (e.data?.type === "vars:front") applyFront(e.data.front);
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  });
+  useEffect(sendState, [doc?.front, vars, docPath]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const varItems = useMemo(
+    () => (q: string) => {
+      const report = getEnv().vars;
+      if (!report) return Promise.resolve([] as DefaultReactSuggestionItem[]);
+      return Promise.resolve(
+        complete(report.vars, q.trim(), atCursor ?? undefined, "").slice(0, 30).map((c) => ({
+          title: c.label,
+          subtext: c.detail,
+          group: "Variables",
+          onItemClick: () => editor.insertInlineContent(`{{ ${c.insert} }}`),
+        })),
+      );
+    },
+    [editor, atCursor],
+  );
 
   // A new width rewraps the YAML view at once; the file changes on the next save.
   useEffect(() => {
@@ -300,15 +436,18 @@ export function App({ host }: { host: Host }) {
       </header>
       <main className="split">
         <section className="page" ref={wrap}>
-          <BlockNoteView editor={editor} slashMenu={false} onChange={() => setYaml(current())} theme="light">
+          <BlockNoteView editor={editor} slashMenu={false} theme="light"
+            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); }}
+            onSelectionChange={() => setCursorId(editor.getTextCursorPosition().block.id)}>
             <SuggestionMenuController triggerCharacter="/" getItems={items} />
+            <SuggestionMenuController triggerCharacter="{{" getItems={varItems} />
           </BlockNoteView>
         </section>
         <aside className="side">
           <nav className="tabs">
-            {(["yaml", "pdf", "settings"] as const).map((p) => (
+            {(["yaml", "pdf", "vars", "settings"] as const).map((p) => (
               <button key={p} className={panel === p ? "on" : ""} onClick={() => setPanel(p)}>
-                {p === "yaml" ? "YAML" : p === "pdf" ? "PDF" : "Front matter"}
+                {{ yaml: "YAML", pdf: "PDF", vars: "Variables", settings: "Front matter" }[p]}
               </button>
             ))}
             {panel === "yaml" && (
@@ -327,11 +466,25 @@ export function App({ host }: { host: Host }) {
           </nav>
           {panel === "yaml" && <pre className="yaml" data-testid="yaml">{yaml}</pre>}
           {panel === "pdf" && <PdfPanel render={render} rendering={rendering} />}
+          {panel === "vars" && doc && (
+            <div className="vars-panel">
+              <div className="vp-status">
+                <span className={varsBusy ? "busy" : ""}>
+                  {varsBusy ? "Running the document…" : vars ? `${vars.vars.filter((v) => v.type !== "module").length} variables` : "Not inspected yet"}
+                </span>
+                <button onClick={() => inspect()} disabled={varsBusy}>Refresh</button>
+              </div>
+              {varsError && <p className="ym-error vp-error">Stopped at an error, so later variables may be missing: {varsError}</p>}
+              <VarsEditor front={doc.front} vars={vars} onChange={applyFront} onPopOut={popOut} />
+              <h3 className="vp-h">All variables</h3>
+              <Inspector atCursor={atCursor} onInsert={insertVar} />
+            </div>
+          )}
           {panel === "settings" && doc && (
             <div className="front">
               <p>Front matter (<code>_doc</code>, <code>_vars</code>, <code>_style</code>…) is kept as YAML. Schema: <code>{schemaFrom}</code></p>
               <textarea className="mono" value={doc.front} rows={18}
-                onChange={(e) => { const next = { ...doc, front: e.target.value }; setDoc(next); setYaml(serializeYmDocument({ ...next, blocks: fromEditor(editor.document) }, { lineWidth })); }} />
+                onChange={(e) => applyFront(e.target.value)} />
             </div>
           )}
         </aside>

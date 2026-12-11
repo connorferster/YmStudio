@@ -8,6 +8,7 @@ import { parse, stringify } from "yaml";
 import type { BlockSpec, FieldSpec } from "../core/schema";
 import { TABLE_KEY } from "../core/yamlDoc";
 import { useEnv } from "./store";
+import { VarInput } from "./vars/VarInput";
 
 export const ymBlock = createReactBlockSpec(
   {
@@ -19,7 +20,7 @@ export const ymBlock = createReactBlockSpec(
     render: ({ block, editor }) => {
       const value = safeParse(block.props.value);
       const set = (v: unknown) => editor.updateBlock(block, { props: { value: JSON.stringify(v ?? null) } });
-      return <YmCard blockKey={block.props.key} value={value} onChange={set} />;
+      return <YmCard blockKey={block.props.key} blockId={block.id} value={value} onChange={set} />;
     },
   },
 );
@@ -42,8 +43,9 @@ const stop = {
   onPaste: (e: React.ClipboardEvent) => e.stopPropagation(),
 };
 
-function YmCard({ blockKey, value, onChange }: { blockKey: string; value: unknown; onChange: (v: unknown) => void }) {
-  const { schema } = useEnv();
+function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; blockId: string; value: unknown; onChange: (v: unknown) => void }) {
+  const { schema, availableByBlock } = useEnv();
+  const available = availableByBlock.get(blockId);
   if (blockKey === TABLE_KEY) return <RecordsCard rows={value} onChange={onChange} />;
   const hit = schema?.match(blockKey);
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
@@ -54,14 +56,14 @@ function YmCard({ blockKey, value, onChange }: { blockKey: string; value: unknow
         <span className="ym-title">{spec?.title ?? "YAML"}</span>
         {spec?.description && <span className="ym-desc">{spec.description}</span>}
       </div>
-      {spec ? <SpecBody spec={spec} value={value} onChange={onChange} /> : <YamlField value={value} onChange={onChange} />}
+      {spec ? <SpecBody spec={spec} value={value} onChange={onChange} available={available} /> : <YamlField value={value} onChange={onChange} />}
     </div>
   );
 }
 
-function SpecBody({ spec, value, onChange }: { spec: BlockSpec; value: unknown; onChange: (v: unknown) => void }) {
-  if (typeof value === "string" && value.startsWith("$")) {
-    return <Row label="Value"><input {...stop} value={value} onChange={(e) => onChange(e.target.value)} /></Row>;
+function SpecBody({ spec, value, onChange, available }: { spec: BlockSpec; value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
+  if (typeof value === "string" && value.startsWith("$") && spec.valueKind !== "text") {
+    return <Row label="Value"><VarInput value={value} available={available} onChange={(v) => onChange(v)} /></Row>;
   }
   switch (spec.valueKind) {
     case "object": {
@@ -77,7 +79,7 @@ function SpecBody({ spec, value, onChange }: { spec: BlockSpec; value: unknown; 
           {spec.code === "_img" && <ImagePreview source={String(obj.source ?? obj.src ?? "")} ratio={Number(obj.width_ratio ?? 1)} />}
           <div className="ym-fields">
             {spec.fields.map((f) => (
-              <Field key={f.name} field={f} value={obj[f.name]} onChange={(v) => setField(f.name, v)} />
+              <Field key={f.name} field={f} value={obj[f.name]} available={available} onChange={(v) => setField(f.name, v)} />
             ))}
           </div>
         </>
@@ -85,13 +87,14 @@ function SpecBody({ spec, value, onChange }: { spec: BlockSpec; value: unknown; 
     }
     case "text":
       return (
-        <textarea
-          {...stop}
+        <VarInput
+          multiline
+          available={available}
           className={spec.multiline ? "mono" : ""}
           rows={spec.multiline ? Math.max(3, String(value ?? "").split("\n").length) : 2}
           value={value == null ? "" : String(value)}
           placeholder={spec.description}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(v) => onChange(v)}
         />
       );
     case "number":
@@ -116,7 +119,7 @@ function Row({ label, hint, wide, children }: { label: string; hint?: string; wi
   );
 }
 
-function Field({ field, value, onChange }: { field: FieldSpec; value: unknown; onChange: (v: unknown) => void }) {
+function Field({ field, value, onChange, available }: { field: FieldSpec; value: unknown; onChange: (v: unknown) => void; available?: Set<string> }) {
   const label = field.title + (field.required ? " *" : "");
   const placeholder = field.default != null ? String(field.default) : "";
   switch (field.kind) {
@@ -136,10 +139,11 @@ function Field({ field, value, onChange }: { field: FieldSpec; value: unknown; o
         </Row>
       );
     case "number":
+      // A number, or a `$var` that holds one: typing `$` switches to the variable input.
       return (
         <Row label={label} hint={field.description}>
-          <input {...stop} type="number" step="any" placeholder={placeholder} value={value == null ? "" : String(value)}
-            onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))} />
+          <VarInput available={available} placeholder={placeholder} value={value == null ? "" : String(value)}
+            onChange={(v) => onChange(v === "" ? undefined : v.startsWith("$") || isNaN(Number(v)) ? v : Number(v))} />
         </Row>
       );
     case "longtext":
@@ -149,11 +153,19 @@ function Field({ field, value, onChange }: { field: FieldSpec; value: unknown; o
           {field.kind === "longtext" && typeof value === "string" && value.includes("\n") ? (
             <textarea {...stop} className="mono" rows={4} value={value} onChange={(e) => onChange(e.target.value)} />
           ) : (
-            <input {...stop} placeholder={placeholder || field.description} value={value == null ? "" : String(value)} onChange={(e) => onChange(e.target.value)} />
+            <VarInput available={available} placeholder={placeholder || field.description} value={value == null ? "" : String(value)} onChange={(v) => onChange(v)} />
           )}
         </Row>
       );
     default:
+      // A `$var` where a structure could go: completed like any variable.
+      if (typeof value === "string" && value.startsWith("$")) {
+        return (
+          <Row label={label} hint={field.description}>
+            <VarInput available={available} value={value} onChange={(v) => onChange(v)} />
+          </Row>
+        );
+      }
       return (
         <Row label={label} hint={field.description}>
           <YamlField value={value} onChange={onChange} />

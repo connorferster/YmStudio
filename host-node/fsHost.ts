@@ -8,6 +8,8 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 const run = promisify(execFile);
 
@@ -15,6 +17,18 @@ const run = promisify(execFile);
 export function ymCommand(): string[] {
   return (process.env.YM_CMD ?? "ym").split(/\s+/).filter(Boolean);
 }
+
+/**
+ * The Python that ymprint renders with: YM_PYTHON, or YM_CMD with its last word
+ * ("ym") swapped for "python", so `uv run --project ../ymprint ym` just works.
+ */
+export function pythonCommand(): string[] {
+  if (process.env.YM_PYTHON) return process.env.YM_PYTHON.split(/\s+/).filter(Boolean);
+  const ym = ymCommand();
+  return ym.length > 1 ? [...ym.slice(0, -1), "python"] : ["python3"];
+}
+
+const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
 export const GRAPHICS_DIR = "_graphics";
 
@@ -124,4 +138,30 @@ export async function renderPdf(docPath: string, pagesDir?: string) {
 
 export function relativeTo(docPath: string, file: string) {
   return relative(dirname(resolve(docPath)), file).split("\\").join("/");
+}
+
+/**
+ * Renders the document's current text once and reports its variables: values,
+ * types, where each came from, and which exist before each block. See
+ * inspect_vars.py.
+ */
+export function inspectVars(docPath: string, text: string): Promise<unknown> {
+  const script = [join(here, "inspect_vars.py"), join(here, "../host-node/inspect_vars.py")].find((p) => existsSync(p))!;
+  const [cmd, ...args] = pythonCommand();
+  return new Promise((resolvePromise, reject) => {
+    const child = spawn(cmd, [...args, script, resolve(docPath), "--stdin"], { cwd: dirname(resolve(docPath)) });
+    let out = "";
+    let err = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (err += d));
+    child.on("error", reject);
+    child.on("close", (code) => {
+      try {
+        resolvePromise(JSON.parse(out));
+      } catch {
+        reject(new Error(`Variables could not be read (exit ${code}): ${err.trim().split("\n").slice(-3).join(" ")}`));
+      }
+    });
+    child.stdin.end(text);
+  });
 }

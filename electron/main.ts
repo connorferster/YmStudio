@@ -46,6 +46,9 @@ function createWindow(doc?: string) {
   });
   // Links in documents open in the browser, not in the editor window.
   win.webContents.setWindowOpenHandler(({ url }) => {
+    // The editor's own views (the variables window) open as app windows.
+    const own = url.startsWith("file://") || (process.env.YM_DEV_URL && url.startsWith(process.env.YM_DEV_URL));
+    if (own) return { action: "allow", overrideBrowserWindowOptions: { width: 640, height: 760, title: "Variables" } };
     shell.openExternal(url);
     return { action: "deny" };
   });
@@ -79,6 +82,7 @@ handle("schema", (doc: string) => fsHost.loadSchema(doc));
 handle("image", (doc: string, bytes: Uint8Array, mime: string, name?: string) =>
   fsHost.saveImage(doc, bytes, mime, name),
 );
+handle("vars", (doc: string, text: string) => fsHost.inspectVars(doc, text));
 handle("render", async (doc: string) => {
   const pagesDir = join(app.getPath("temp"), "ymprint-editor-pages", String(Date.now()));
   const r = await fsHost.renderPdf(doc, pagesDir);

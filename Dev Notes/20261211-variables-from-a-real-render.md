@@ -1,0 +1,54 @@
+# Variables from a real render
+
+## Problem
+
+A `$var` or `{{ }}` can name things the YAML alone doesn't show:
+
+- `_vars` entries;
+- lazily loaded `_data` sources;
+- names a `_py` or `_hc` block creates while the document renders.
+
+So completion and values must come from ymprint itself, not from parsing the file.
+
+## Choice
+
+`host-node/inspect_vars.py` renders the document once in ymprint's own environment and prints a JSON report. It runs on the editor's unsaved text.
+
+Rejected alternatives:
+
+- **Static analysis of `_py` source**: it misses anything computed, and the values too.
+- **A long-running Python kernel**: there's state to manage, and it's more than an exploration needs.
+
+## Key steps
+
+- **Capture the context.** An `on_context` hook keeps the render context, because `context["vars"]` is the live `DocumentVars`.
+- **Record what each block defines.**
+  - Override `app.render_blocks()` to return a copy of the registry with every converter wrapped.
+  - Each wrapper records the var names before and after its block.
+  - A plugin block is a `LazyBlock`, so call `.load()` first; the wrapper must wrap the real converter.
+- **Render the unsaved text.** It arrives on stdin and is rendered as a dict with `base_dir=` the document's folder, so `_data` paths and images still resolve. The PDF goes to a temp directory.
+- **Don't trust the source label blindly.** `_data` names come from the catalog; read each one through `vars_[name]`, so it loads even if no block used it. A name defined by `_py` and *also* listed in `_vars` counts as `_vars`. `__builtins__`, which `exec` adds, is dropped.
+- **A render error isn't fatal.** The report still lists what was defined before the error, plus the error, and the panel says later names may be missing.
+- **Per-block availability.** Report entries are matched to editor blocks by key and occurrence: the 2nd `_hc` in the report is the 2nd `_hc` block in the document. This is the order ymprint runs them in.
+  - `_vars`, `_data` and `ym` are available everywhere, because data loads on first use.
+  - A paragraph uses the set that exists after the last ym block above it.
+- **Stale replies are dropped.** Inspection is debounced 1.5 s after typing. Each run gets a sequence number, and a reply that isn't the latest is ignored, because renders take 1 to 3 s and can overlap.
+
+## Two windows
+
+The `_vars` editor runs docked in the Variables tab, or popped out with `window.open("?view=vars")`.
+
+- The two windows exchange `postMessage`. The main window owns the state; the pop-out sends new front matter back.
+- `e.source` is checked on both sides.
+- In Electron, `setWindowOpenHandler` allows the app's own URLs as a child window and still sends every other URL to the browser.
+
+`postMessage` was chosen over BroadcastChannel for two reasons:
+
+- the opener relationship already pairs the windows;
+- it scopes the exchange to one document's windows.
+
+## Caught
+
+- **ymprint uses ruamel, not PyYAML.** `import yaml` fails in its environment.
+- **`_vars` values are YAML.** `6` stays an int and `"42"` stays a string. Each row is validated alone, and nothing is written while any row fails.
+- **Playwright.** React keeps a controlled input's `value` attribute in sync, so an `input[value="$members"]` locator stops matching once you type. Hold the element handle instead.

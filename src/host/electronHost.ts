@@ -9,6 +9,7 @@ export interface YmBridge {
   schema(doc: string): Promise<{ schema: any; from: string }>;
   image(doc: string, bytes: Uint8Array, mime: string, name?: string): Promise<{ source: string }>;
   render(doc: string): Promise<any>;
+  vars(doc: string, text: string): Promise<any>;
   onMenu(fn: (action: string) => void): void;
 }
 
@@ -30,5 +31,6 @@ export function electronHost(b: YmBridge): Host {
     saveImage: async (d, blob, name) => b.image(d, new Uint8Array(await blob.arrayBuffer()), blob.type, name),
     assetUrl: (d, source) => `ymasset://file/?${new URLSearchParams({ doc: d, source })}`,
     renderPdf: (d) => b.render(d),
+    inspectVars: (d, t) => b.vars(d, t),
   };
 }

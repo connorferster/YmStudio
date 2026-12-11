@@ -61,6 +61,10 @@ createServer(async (req, res) => {
           pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });
       }
+      case "/api/vars": {
+        const { doc, text } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.inspectVars(doc, text));
+      }
       case "/api/file": {
         const path = resolve(p.get("path")!);
         if (!path.endsWith(".pdf") && !path.startsWith(pagesRoot)) return json(403, { error: "not served" });

@@ -5,7 +5,9 @@ import { createRoot } from "react-dom/client";
 import { electronHost } from "../host/electronHost";
 import { httpHost } from "../host/httpHost";
 import { App } from "./App";
+import { VarsWindow } from "./vars/VarsWindow";
 
 // In the desktop app the preload script provides window.ymBridge.
 const host = window.ymBridge ? electronHost(window.ymBridge) : httpHost;
-createRoot(document.getElementById("root")!).render(<App host={host} />);
+const view = new URLSearchParams(location.search).get("view");
+createRoot(document.getElementById("root")!).render(view === "vars" ? <VarsWindow /> : <App host={host} />);

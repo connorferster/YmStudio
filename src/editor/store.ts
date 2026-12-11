@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { SchemaInfo } from "../core/schema";
-import type { Host } from "../host/host";
+import type { Host, VarReport } from "../host/host";
 
 /**
  * What every ymprint block needs to draw itself: the schema, the host and the
@@ -12,9 +12,13 @@ export interface EditorEnv {
   docPath: string | null;
   /** Bumped when a file under the document changes, so images reload. */
   assetsVersion: number;
+  /** The variables from the last inspection (a render of the unsaved text) */
+  vars: VarReport | null;
+  /** Names available at each ym block, by block id */
+  availableByBlock: Map<string, Set<string>>;
 }
 
-let env: EditorEnv = { schema: null, host: null, docPath: null, assetsVersion: 0 };
+let env: EditorEnv = { schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map() };
 const listeners = new Set<() => void>();
 
 export function setEnv(patch: Partial<EditorEnv>) {

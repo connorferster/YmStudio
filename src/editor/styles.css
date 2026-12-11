@@ -83,3 +83,49 @@ kbd { font-size: 11px; opacity: .7; }
 .ym-x:disabled { opacity: .3; cursor: default; }
 .ym-add { margin-top: 8px; font: 500 13px Inter, sans-serif; padding: 4px 10px; border: 1px solid var(--line); border-radius: 5px; background: #fff; cursor: pointer; }
 .ym-add:hover { border-color: var(--accent); }
+
+/* variables */
+.var-input { position: relative; display: block; width: 100%; }
+.var-menu { position: absolute; z-index: 50; left: 0; top: 100%; margin: 2px 0 0; padding: 4px; list-style: none; min-width: 260px; max-width: 420px; max-height: 260px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+.var-menu li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 8px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+.var-menu li span { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+.var-menu li.on { background: var(--mist); }
+.var-value { display: block; margin-top: 3px; font-size: 12.5px; color: var(--accent-ink); font-family: "JetBrains Mono", ui-monospace, monospace; }
+.var-value.missing { color: #b3261e; font-family: Inter, sans-serif; }
+.vars-panel { overflow: auto; padding: 12px 16px 24px; }
+.vp-status { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--mute); margin-bottom: 8px; }
+.vp-status .busy::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .vp-status .busy::before { animation: none; } }
+.vp-status button, .ve-head button { font: 500 13px Inter, sans-serif; padding: 4px 10px; border: 1px solid var(--line); border-radius: 5px; background: #fff; cursor: pointer; }
+.vp-error { margin: 0 0 10px; }
+.vp-h { font: 600 15px Inter, sans-serif; margin: 18px 0 6px; }
+.vars-editor table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.vars-editor th { text-align: left; color: var(--mute); font-weight: 600; padding: 4px; border-bottom: 1px solid var(--line); }
+.vars-editor td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.vars-editor input, .vars-editor textarea { width: 100%; font: 13px Inter, sans-serif; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; }
+.vars-editor .mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
+.vars-editor input.bad { border-color: #b3261e; }
+.vars-editor .computed { font: 12px "JetBrains Mono", monospace; color: var(--accent-ink); margin-top: 2px; }
+.vars-editor td.type { color: var(--mute); white-space: nowrap; padding-top: 8px; }
+.ve-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.vars-window { padding: 20px 24px; max-width: 760px; margin: 0 auto; background: #fff; min-height: 100%; }
+.vars-window h1 { font: 600 22px Inter, sans-serif; margin: 0 0 14px; }
+.vars-window h1 span { color: var(--mute); font-weight: 400; font-size: 15px; margin-left: 8px; }
+.inspector .insp-tools { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; font-size: 13px; color: var(--mute); }
+.inspector .insp-tools input:not([type=checkbox]) { flex: 1; font: 13px Inter, sans-serif; padding: 4px 8px; border: 1px solid var(--line); border-radius: 5px; }
+.tree, .tree ul { list-style: none; margin: 0; padding: 0; }
+.tree ul { padding-left: 16px; }
+.tree .row { display: grid; grid-template-columns: 16px auto minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 3px 0; font-size: 13px; border-bottom: 1px solid #f1f2f4; }
+.tree .twist { border: 0; background: none; padding: 0; cursor: pointer; color: var(--mute); width: 16px; }
+.tree .name { border: 0; background: none; padding: 0; font: 13px "JetBrains Mono", monospace; color: var(--ink); cursor: pointer; text-align: left; }
+.tree .name:hover { color: var(--accent-ink); text-decoration: underline; }
+.tree .val { color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "JetBrains Mono", monospace; font-size: 12.5px; }
+.tree .src { font-size: 11.5px; padding: 0 6px; border-radius: 999px; background: var(--desk); color: var(--mute); white-space: nowrap; }
+.tree .src.s-_py, .tree .src.s-_hc { background: #fff4d6; color: #7a5600; }
+.tree .src.s-_data { background: #ece9fb; color: #4c3fa8; }
+.tree li.later > .row { opacity: .45; }
+.vars-editor th:first-child { width: 32%; }
+.vars-editor th:nth-child(3) { width: 64px; }
+.vars-editor th:last-child { width: 28px; }
+.var-value { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
