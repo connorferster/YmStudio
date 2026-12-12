@@ -20,6 +20,8 @@ export interface EditorEnv {
   blockUi: BlockUi;
   /** The ym block last focused or under the caret: the inspector shows it */
   activeBlock: string | null;
+  /** The block the last render failed in, and ymprint's account of it */
+  blockError: { id: string; message: string } | null;
 }
 
 /**
@@ -53,7 +55,7 @@ export function setBlockUi(ui: BlockUi) {
 
 let env: EditorEnv = {
   schema: null, host: null, docPath: null, assetsVersion: 0, vars: null, availableByBlock: new Map(),
-  blockUi: initialBlockUi(), activeBlock: null,
+  blockUi: initialBlockUi(), activeBlock: null, blockError: null,
 };
 const listeners = new Set<() => void>();
 

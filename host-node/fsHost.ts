@@ -4,7 +4,9 @@
  * browser build and the desktop app behave the same.
  */
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -125,8 +127,29 @@ export function assetPath(docPath: string, source: string) {
 
 // ---- Rendering --------------------------------------------------------------
 
+/**
+ * A new folder under 'root' for one render's page images. Older ones are
+ * removed, except the newest, which may still be on screen: live preview
+ * renders often, and each render gets new file names so nothing shows a
+ * cached page.
+ */
+export function freshPagesDir(root: string): string {
+  mkdirSync(root, { recursive: true });
+  const names = readdirSync(root).filter((n) => /^\d+$/.test(n)).sort((a, b) => Number(a) - Number(b));
+  for (const old of names.slice(0, -1)) rmSync(join(root, old), { recursive: true, force: true });
+  let n = Date.now();
+  while (existsSync(join(root, String(n)))) n++;
+  return join(root, String(n));
+}
+
+/** Where a render of the unsaved text goes: a temp copy per document. */
+export function previewPdf(docPath: string) {
+  const digest = createHash("sha1").update(resolve(docPath)).digest("hex").slice(0, 12);
+  return join(tmpdir(), "ymstudio-preview", digest, basename(docPath, extname(docPath)) + ".pdf");
+}
+
 /** The ym command's daemon, when it has one (ymprint 0.21+), for the document's folder. */
-let daemon: { key: string; worker: LineWorker } | null = null;
+let daemon: { key: string; worker: LineWorker; features: Set<string> } | null = null;
 /** ym commands found to have no `daemon` (older ymprint): they use `ym convert`. */
 const noDaemon = new Set<string>();
 /** The Python that makes page images, and whether it has PyMuPDF. */
@@ -147,6 +170,11 @@ export function stopWorkers() {
   noDaemon.clear();
 }
 
+/** What the running daemon can do ("text", "project", …: ymprint 0.22+), or null with no daemon. */
+export async function daemonFeatures(dir: string): Promise<Set<string> | null> {
+  return (await ymDaemon(dir)) ? daemon!.features : null;
+}
+
 async function ymDaemon(dir: string): Promise<LineWorker | null> {
   const [cmd, ...args] = ymCommand();
   const command = JSON.stringify([cmd, ...args]);
@@ -164,12 +192,13 @@ async function ymDaemon(dir: string): Promise<LineWorker | null> {
       readyTimeoutMs: DAEMON_START_MS,
       log: (t) => toolOutput(label, t),
     });
-    daemon = { key, worker };
+    daemon = { key, worker, features: new Set() };
   }
   const { worker } = daemon;
   try {
     const ready = await worker.ready;
     if (ready.protocol !== 1) throw new Error(`speaks protocol ${ready.protocol}, not 1`);
+    if (daemon?.worker === worker) daemon.features = new Set(ready.features ?? []);
     return worker;
   } catch (e: any) {
     const why = String(e?.message ?? e);
@@ -182,14 +211,29 @@ async function ymDaemon(dir: string): Promise<LineWorker | null> {
   }
 }
 
-type Rendered = { ok: true; pdf: string; log: string; via: "daemon" | "convert" } | { ok: false; log: string };
+/** Where a failed render went wrong, as the daemon reports it. */
+export interface RenderErrorAt {
+  kind?: string;
+  type?: string;
+  block?: string;
+  occurrence?: number;
+  /** Set when the error is in a partial: its files, the document first */
+  include_chain?: string[];
+  line?: number;
+  column?: number;
+}
 
-async function renderWithDaemon(docPath: string, dest: string): Promise<Rendered | null> {
+type Rendered =
+  | { ok: true; pdf: string; log: string; via: "daemon" | "convert" }
+  | { ok: false; log: string; error?: RenderErrorAt; unsupported?: boolean };
+
+async function renderWithDaemon(docPath: string, dest: string, text?: string): Promise<Rendered | null> {
   const worker = await ymDaemon(dirname(resolve(docPath)));
   if (!worker) return null;
+  if (text != null && !daemon?.features.has("text")) return null;
   let m;
   try {
-    m = await worker.request({ cmd: "render", source: resolve(docPath), dest }, RENDER_MS);
+    m = await worker.request({ cmd: "render", source: resolve(docPath), dest, ...(text != null ? { text } : {}) }, RENDER_MS);
   } catch (e: any) {
     // The daemon stopped mid-render: start afresh next time, and use convert now.
     toolOutput("render", `the daemon stopped (${String(e?.message ?? e).split("\n").pop()}); using convert`);
@@ -198,7 +242,10 @@ async function renderWithDaemon(docPath: string, dest: string): Promise<Rendered
     return null;
   }
   if (m.event === "error") return { ok: false, log: String(m.message) };
-  if (!m.ok) return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed") };
+  if (!m.ok) {
+    const { text: _t, message: _m, ...at } = m.error ?? {};
+    return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed"), error: at };
+  }
   const warnings: string[] = m.warnings ?? [];
   const locked = m.locked ? [`${basename(dest)} is open in another program; showing a copy: ${m.pdf}`] : [];
   return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon" };
@@ -261,16 +308,105 @@ async function pageImages(pdf: string, pagesDir: string): Promise<string[]> {
  * command's daemon when it has one, which stays loaded between renders, and
  * `ym convert` otherwise.
  */
-export async function renderPdf(docPath: string, pagesDir?: string) {
-  const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
+export async function renderPdf(docPath: string, pagesDir?: string, opts: { text?: string } = {}) {
   const started = Date.now();
-  const r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
+  let r: Rendered;
+  if (opts.text != null) {
+    // Unsaved text: only the daemon can render it (ymprint 0.22+), to a preview
+    // copy, so the document's own PDF always matches the saved file.
+    const dest = previewPdf(docPath);
+    await mkdir(dirname(dest), { recursive: true });
+    r = (await renderWithDaemon(docPath, dest, opts.text)) ?? {
+      ok: false, unsupported: true,
+      log: "Previewing unsaved changes needs ymprint 0.22 or later (uv tool upgrade ymprint). Save to render.",
+    };
+  } else {
+    const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
+    r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
+  }
   const rendered = Date.now() - started;
-  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered };
+  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered, error: r.error, unsupported: r.unsupported };
   const pages = pagesDir ? await pageImages(r.pdf, pagesDir) : [];
   const ms = Date.now() - started;
   toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
-  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, size: (await stat(r.pdf)).size };
+  // Whether a render of unsaved text would work: tells the editor it can preview as you type.
+  const canRenderText = r.via === "daemon" && !!daemon?.features.has("text");
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, canRenderText, size: (await stat(r.pdf)).size };
+}
+
+// ---- Projects (through the daemon, ymprint 0.22+) ----------------------------
+
+export interface ProjectStep {
+  id: string;
+  path: string;
+  kind: string;
+  origin: string;
+  status: string;
+  reasons: string[];
+}
+export type ProjectInfo =
+  | { root: string; config: string; name: string; problem: string | null; steps: ProjectStep[]; sources: { name: string; origin: string; produced: boolean; exists: boolean }[] }
+  | { root: null; unsupported?: string };
+
+const NEEDS_022 = "Projects need ymprint 0.22 or later: uv tool upgrade ymprint";
+
+async function projectDaemon(path: string, feature: string): Promise<LineWorker> {
+  const dir = existsSync(path) && (await stat(path)).isDirectory() ? path : dirname(resolve(path));
+  const worker = await ymDaemon(dir);
+  if (!worker || !daemon?.features.has(feature)) throw new Error(NEEDS_022);
+  return worker;
+}
+
+const answer = (m: any) => {
+  if (m.event === "error") throw new Error(String(m.message));
+  const { event: _e, id: _i, ...rest } = m;
+  return rest;
+};
+
+/** The project around a document: its documents and scripts with their build status. */
+export async function projectInfo(docPath: string): Promise<ProjectInfo> {
+  let worker: LineWorker;
+  try {
+    worker = await projectDaemon(docPath, "project");
+  } catch (e: any) {
+    return { root: null, unsupported: String(e?.message ?? e) };
+  }
+  return answer(await worker.request({ cmd: "project", path: resolve(docPath) }, 60_000));
+}
+
+/** Creates and registers a document in the project, as `ymproj add` does; returns its path. */
+export async function addToProject(path: string): Promise<{ path: string; registered: string[]; notes: string[]; existing: boolean }> {
+  const worker = await projectDaemon(dirname(resolve(path)), "add");
+  return answer(await worker.request({ cmd: "add", path: resolve(path) }, 60_000));
+}
+
+export interface BuildStep {
+  step: string;
+  path: string;
+  kind: string;
+  status: string;
+  reasons: string[];
+  seconds: number;
+  detail: string;
+  failures: string[];
+  error?: { text?: string; message?: string };
+}
+export interface BuildResult {
+  ok: boolean;
+  seconds: number | null;
+  counts?: Record<string, number>;
+  steps: BuildStep[];
+  error?: { text?: string; message?: string };
+}
+
+/** Runs `ym build` on the project around 'path', calling 'onStep' as each step finishes. */
+export async function buildProject(path: string, onStep?: (s: BuildStep) => void, all = false): Promise<BuildResult> {
+  const worker = await projectDaemon(path, "build");
+  const m = await worker.request({ cmd: "build", path: resolve(path), all }, 3_600_000, (p) => {
+    const { event: _e, id: _i, ...step } = p;
+    onStep?.(step as BuildStep);
+  });
+  return answer(m);
 }
 
 export function relativeTo(docPath: string, file: string) {

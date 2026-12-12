@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { readSchema } from "../src/core/schema";
-import { parseYmDocument, serializeYmDocument } from "../src/core/yamlDoc";
+import { blockKeyOrder, locateBlock, parseYmDocument, serializeYmDocument } from "../src/core/yamlDoc";
 
 const schema = readSchema(JSON.parse(readFileSync(join(__dirname, "fixtures/ym.schema.json"), "utf8")));
 const roundTrip = (text: string) => serializeYmDocument(parseYmDocument(text, schema));
@@ -33,5 +33,34 @@ describe("the document's top level is always a mapping (ymprint reads no other)"
     const doc = parseYmDocument(out, schema);
     expect(doc.blocks[0].type).toBe("paragraph");
     expect(roundTrip(out)).toBe(out);
+  });
+});
+
+describe("finding the block ymprint reports as failed (the Nth block with a key)", () => {
+  const withIds = <T extends { blocks: any[] }>(d: T): T => (d.blocks.forEach((b, i) => b.type === "ym" && (b.id = `b${i}`)), d);
+  const doc = () => withIds(parseYmDocument(
+    "_doc:\n  page-size: letter\n_hc: a = 1\n_hc_2: b = 2\n_p: Loose words.\nDesign:\n  - Some text\n  - _hc: c = 3\n  - Sub:\n      - _hc: d = 4\n  - _hc: e = 5\nMore:\n  - _p: {content: x}\n",
+    schema,
+  ));
+  const sourceOf = (d: ReturnType<typeof doc>, id: string | null) => {
+    const b = d.blocks.find((x) => x.type === "ym" && x.id === id);
+    return b && b.type === "ym" ? b.props.value : null;
+  };
+  it("lists the keys in ymprint's order, each with its editor block", () => {
+    const d = doc();
+    const keys = blockKeyOrder(d.blocks).map((k) => k.key);
+    expect(keys).toEqual(["_hc", "_hc_2", "_p", "_hc", "_hc", "_hc", "_p"]);
+  });
+  it("counts within sections as ymprint does, past the top level's own ids", () => {
+    const d = doc();
+    expect(sourceOf(d, locateBlock(d, "_hc", 1))).toContain("a = 1");
+    expect(sourceOf(d, locateBlock(d, "_hc_2", 1))).toContain("b = 2");
+    expect(sourceOf(d, locateBlock(d, "_hc", 2))).toContain("c = 3");
+    expect(sourceOf(d, locateBlock(d, "_hc", 3))).toContain("d = 4");
+    expect(sourceOf(d, locateBlock(d, "_hc", 4))).toContain("e = 5");
+    expect(locateBlock(d, "_hc", 5)).toBeNull();
+    // The loose paragraph's _p is YmStudio's own: no block to mark.
+    expect(locateBlock(d, "_p", 1)).toBeNull();
+    expect(sourceOf(d, locateBlock(d, "_p", 2))).toContain("x");
   });
 });

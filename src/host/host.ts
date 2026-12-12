@@ -2,10 +2,19 @@
  * What the editor needs from the machine. The desktop app provides it over
  * Electron IPC; the dev server provides it over HTTP, for working in a browser.
  */
+import type { BuildResult, BuildStep, ProjectInfo, RenderErrorAt } from "../../host-node/fsHost";
+export type { BuildResult, BuildStep, ProjectInfo, ProjectStep, RenderErrorAt } from "../../host-node/fsHost";
+
 export interface RenderResult {
   ok: boolean;
   log: string;
   ms: number;
+  /** Where a failed render went wrong: the block (and which one with that key), or the YAML line */
+  error?: RenderErrorAt;
+  /** A render of unsaved text that this ymprint can't do (older than 0.22) */
+  unsupported?: boolean;
+  /** This ymprint can render unsaved text: the editor can preview as you type */
+  canRenderText?: boolean;
   /** What rendered it: the ym command's daemon, or a `ym convert` run. */
   via?: "daemon" | "convert";
   pdfUrl?: string;
@@ -23,7 +32,16 @@ export interface Host {
   saveImage(docPath: string, data: Blob, name?: string): Promise<{ source: string }>;
   /** A URL the editor can show for an image `source` of the document. */
   assetUrl(docPath: string, source: string): string;
-  renderPdf(docPath: string): Promise<RenderResult>;
+  /** Renders the saved document, or with 'text' the unsaved text (to a preview copy). */
+  renderPdf(docPath: string, opts?: { text?: string }): Promise<RenderResult>;
+  /** Asks for a folder (a project to open). */
+  pickFolder(): Promise<string | null>;
+  /** The project around a document or folder; root null outside one. */
+  project(path: string): Promise<ProjectInfo>;
+  /** Creates and registers a document in its project, as `ymproj add`; returns its path. */
+  addToProject(path: string): Promise<{ path: string; registered: string[]; notes: string[] }>;
+  /** Runs `ym build` on the project around 'path'; 'onStep' hears each finished step. */
+  buildProject(path: string, onStep: (s: BuildStep) => void, all?: boolean): Promise<BuildResult>;
   /** Downloads an image URL into _graphics/ (done by the host: no CORS, and the bytes never pass the page). */
   saveImageFromUrl(docPath: string, url: string): Promise<{ source: string }>;
   /** Renders the unsaved text once and reports its variables. */

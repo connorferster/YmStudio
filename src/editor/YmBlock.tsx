@@ -51,18 +51,20 @@ const stop = {
 };
 
 function YmCard({ blockKey, blockId, value, onChange }: { blockKey: string; blockId: string; value: unknown; onChange: (v: unknown) => void }) {
-  const { schema, availableByBlock } = useEnv();
+  const { schema, availableByBlock, blockError } = useEnv();
   const available = availableByBlock.get(blockId);
+  const failed = blockError?.id === blockId ? blockError.message : null;
   if (blockKey === TABLE_KEY) return <RecordsCard rows={value} onChange={onChange} />;
   const hit = schema?.match(blockKey);
   const spec = hit ? schema!.byCode.get(hit.code) : undefined;
   return (
-    <div className={`ym-card ym-${hit?.code.slice(1) ?? "raw"}`} contentEditable={false} data-ym-key={blockKey}>
+    <div className={`ym-card ym-${hit?.code.slice(1) ?? "raw"}${failed ? " ym-failed" : ""}`} contentEditable={false} data-ym-key={blockKey}>
       <div className="ym-head">
         <code className="ym-key">{blockKey}</code>
         <span className="ym-title">{spec?.title ?? "YAML"}</span>
         {spec?.description && <span className="ym-desc">{spec.description}</span>}
       </div>
+      {failed && <pre className="ym-render-error" role="alert" title="From the last render">{failed}</pre>}
       {spec ? <SpecBody blockId={blockId} spec={spec} value={value} onChange={onChange} available={available} /> : <YamlField value={value} onChange={onChange} />}
     </div>
   );

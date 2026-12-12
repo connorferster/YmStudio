@@ -64,6 +64,8 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Edit the YAML | **YAML** tab: type, and the blocks follow when the YAML is valid |
 | Save | Ctrl S |
 | Render the PDF | Ctrl Enter, or **Render PDF**. It saves, renders, and shows the PDF in the **PDF** tab. With ymprint 0.21 or later, YmStudio keeps `ym daemon` running, so after the first render each one takes a fraction of a second; with an older ymprint it runs `ym convert` each time. |
+| Live preview | **Live** (on by default): the PDF follows your typing a moment after you stop, from a preview copy, so nothing is saved until you save. A block that fails to render is outlined in red with ymprint's message on it. Needs ymprint 0.22 or later; with an older one, Live renders on save. |
+| Projects | If the document is in a ymprint project (a `*.ymprint.yml` at or above it), its documents and scripts are listed on the left with what `ym build` would do to each. **Build** (or **All**) builds the project and shows each step as it finishes; **+ New** adds a document as `ymproj add` does, with the project's naming rules; **Project** in the toolbar opens a project folder. Needs ymprint 0.22 or later. |
 
 Ctrl is Cmd on macOS.
 

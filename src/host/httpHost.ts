@@ -31,5 +31,17 @@ export const httpHost: Host = {
     call("image-url", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, url }) }),
   inspectVars: (docPath, text) =>
     call("vars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text }) }),
-  renderPdf: (docPath) => call("render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath }) }),
+  renderPdf: (docPath, opts) =>
+    call("render", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc: docPath, text: opts?.text }) }),
+  async pickFolder() {
+    return prompt("Path of a project folder to open:");
+  },
+  project: (path) => call(`project?${q({ path })}`),
+  addToProject: (path) =>
+    call("project-add", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) }),
+  async buildProject(path, onStep, all) {
+    const r = await call<any>("project-build", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path, all }) });
+    for (const s of r.steps ?? []) onStep(s);
+    return r;
+  },
 };
