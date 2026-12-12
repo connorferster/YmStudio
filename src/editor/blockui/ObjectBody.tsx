@@ -202,7 +202,12 @@ export function FieldPalette({ fields, obj, start, onSet, onClose }: {
   const [field, setField] = useState<FieldSpec | null>(() => fields.find((f) => f.name === start) ?? null);
   const [draft, setDraft] = useState(() => (field ? String(obj[field.name] ?? "") : ""));
   const input = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => input.current?.focus(), [field]);
+  // Keep the highlighted field in view as the arrow keys move past the list's edge.
+  useEffect(() => {
+    listRef.current?.querySelector("li.on")?.scrollIntoView({ block: "nearest" });
+  }, [index, query]);
 
   const matches = useMemo(() => rankFields(fields, query), [fields, query]);
   const options = field?.kind === "enum" ? ["", ...field.options!] : null;
@@ -224,9 +229,16 @@ export function FieldPalette({ fields, obj, start, onSet, onClose }: {
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     e.stopPropagation();
     const list = options ?? (field ? null : matches);
-    if (list && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+    const PAGE = 5;
+    if (list && list.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       e.preventDefault();
       setIndex((i) => (i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length);
+    } else if (list && list.length && (e.key === "PageDown" || e.key === "PageUp")) {
+      e.preventDefault();
+      setIndex((i) => Math.min(list.length - 1, Math.max(0, i + (e.key === "PageDown" ? PAGE : -PAGE))));
+    } else if (list && list.length && !field && (e.key === "Home" || e.key === "End") && e.ctrlKey) {
+      e.preventDefault();
+      setIndex(e.key === "Home" ? 0 : list.length - 1);
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (!field) matches[index] && pick(matches[index]);
@@ -243,7 +255,7 @@ export function FieldPalette({ fields, obj, start, onSet, onClose }: {
         <>
           <input ref={input} className="ym-palette-input" placeholder="Field: caption, width, theme…" value={query}
             onChange={(e) => { setQuery(e.target.value); setIndex(0); }} onKeyDown={onKeyDown} onBlur={(e) => !e.currentTarget.parentElement?.contains(e.relatedTarget as Node) && onClose()} />
-          <ul>
+          <ul ref={listRef}>
             {matches.map((f, i) => (
               <li key={f.name} className={i === index ? "on" : ""} onMouseDown={(e) => { e.preventDefault(); pick(f); }}>
                 <b>{f.title}</b> <code>{f.name}</code>

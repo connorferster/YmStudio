@@ -2,7 +2,7 @@
  * An input or textarea with `$var` completion, and the value a `$var` in it
  * resolves to shown underneath, from the last inspection of the document.
  */
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { complete, partialAt, resolvePath, type Completion } from "../../core/vars";
 import { useEnv } from "../store";
 
@@ -21,6 +21,11 @@ export function VarInput({ value, onChange, multiline, className, placeholder, r
   const { vars } = useEnv();
   const ref = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
   const [menu, setMenu] = useState<{ start: number; items: Completion[]; index: number } | null>(null);
+  const menuRef = useRef<HTMLUListElement>(null);
+  // Keep the highlighted name in view as the arrow keys move past the list's edge.
+  useEffect(() => {
+    menuRef.current?.querySelector("li.on")?.scrollIntoView({ block: "nearest" });
+  }, [menu?.index, menu?.items]);
 
   const refresh = (text: string, caret: number) => {
     const p = vars ? partialAt(text, caret) : null;
@@ -85,7 +90,7 @@ export function VarInput({ value, onChange, multiline, className, placeholder, r
     <span className="var-input">
       {multiline ? <textarea {...common} rows={rows} /> : <input {...common} />}
       {menu && (
-        <ul className="var-menu" role="listbox">
+        <ul ref={menuRef} className="var-menu" role="listbox">
           {menu.items.map((c, i) => (
             <li key={c.insert} role="option" aria-selected={i === menu.index} className={i === menu.index ? "on" : ""}
               onMouseDown={(e) => { e.preventDefault(); accept(c); }}>

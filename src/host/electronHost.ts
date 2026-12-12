@@ -8,7 +8,11 @@ export interface YmBridge {
   save(path: string, text: string): Promise<{ path: string; savedAt: string }>;
   schema(doc: string): Promise<{ schema: any; from: string }>;
   image(doc: string, bytes: Uint8Array, mime: string, name?: string): Promise<{ source: string }>;
-  render(doc: string): Promise<any>;
+  render(doc: string, text?: string): Promise<any>;
+  pickFolder(): Promise<string | null>;
+  project(path: string): Promise<any>;
+  projectAdd(path: string): Promise<any>;
+  projectBuild(path: string, all: boolean, onStep: (s: any) => void): Promise<any>;
   vars(doc: string, text: string): Promise<any>;
   imageUrl(doc: string, url: string): Promise<{ source: string }>;
   settingsGet(): Promise<SettingsState>;
@@ -48,7 +52,11 @@ export function electronHost(b: YmBridge): Host {
     // A Blob can't cross the context bridge; its bytes can.
     saveImage: async (d, blob, name) => b.image(d, new Uint8Array(await blob.arrayBuffer()), blob.type, name),
     assetUrl: (d, source) => `ymasset://file/?${new URLSearchParams({ doc: d, source })}`,
-    renderPdf: (d) => b.render(d),
+    renderPdf: (d, o) => b.render(d, o?.text),
+    pickFolder: () => b.pickFolder(),
+    project: (p) => b.project(p),
+    addToProject: (p) => b.projectAdd(p),
+    buildProject: (p, onStep, all) => b.projectBuild(p, !!all, onStep),
     inspectVars: (d, t) => b.vars(d, t),
     saveImageFromUrl: (d, url) => b.imageUrl(d, url),
   };

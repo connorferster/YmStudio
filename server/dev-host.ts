@@ -55,15 +55,26 @@ createServer(async (req, res) => {
       case "/api/asset":
         return await file(fsHost.assetPath(p.get("doc")!, p.get("source")!));
       case "/api/render": {
-        const { doc } = JSON.parse((await body(req)).toString());
-        const dir = join(pagesRoot, String(Date.now()));
-        const r = await fsHost.renderPdf(doc, dir);
+        const { doc, text } = JSON.parse((await body(req)).toString());
+        const dir = fsHost.freshPagesDir(pagesRoot);
+        const r = await fsHost.renderPdf(doc, dir, { text });
         if (!r.ok) return json(200, r);
         return json(200, {
-          ok: true, log: r.log, ms: r.ms, via: r.via,
-          pdfUrl: `/api/file?${new URLSearchParams({ path: r.pdf })}`,
+          ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText,
+          pdfUrl: `/api/file?${new URLSearchParams({ path: r.pdf, v: String(Date.now()) })}`,
           pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });
+      }
+      case "/api/project":
+        return json(200, await fsHost.projectInfo(p.get("path")!));
+      case "/api/project-add": {
+        const { path } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.addToProject(path));
+      }
+      case "/api/project-build": {
+        // The dev host answers at the end; the desktop app streams each step.
+        const { path, all } = JSON.parse((await body(req)).toString());
+        return json(200, await fsHost.buildProject(path, undefined, !!all));
       }
       case "/api/vars": {
         const { doc, text } = JSON.parse((await body(req)).toString());

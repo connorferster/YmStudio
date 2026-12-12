@@ -22,16 +22,28 @@ if (cmd === "daemon") {
   }
   log(`daemon start ${process.cwd()}`);
   const send = (m) => process.stdout.write(JSON.stringify(m) + "\n");
-  send({ event: "ready", protocol: 1, app: "ym", ymprint: "0.21.0", watch: false });
+  // FAKE_YM_FEATURES: what ymprint 0.22+ lists ("text,project,..."); none for 0.21.
+  const features = (process.env.FAKE_YM_FEATURES ?? "").split(",").filter(Boolean);
+  send({ event: "ready", protocol: 1, app: "ym", ymprint: features.length ? "0.22.0" : "0.21.0", watch: false, ...(features.length ? { features } : {}) });
   createInterface({ input: process.stdin }).on("line", (line) => {
     const r = JSON.parse(line);
+    if (r.cmd === "project") {
+      log("daemon project");
+      return send({ event: "project", id: r.id, root: "/p", config: "/p/p.ymprint.yml", name: "p.ymprint.yml", problem: null, steps: [], sources: [] });
+    }
+    if (r.cmd === "build") {
+      log("daemon build");
+      send({ event: "step", id: r.id, step: "a.yml", status: "built" });
+      send({ event: "step", id: r.id, step: "b.yml", status: "failed" });
+      return send({ event: "built", id: r.id, ok: false, seconds: 0.1, counts: { built: 1, failed: 1 }, steps: [] });
+    }
     if (r.cmd !== "render") return send({ event: "error", id: r.id, message: "unknown" });
-    log("daemon render");
+    log(r.text != null ? `daemon render text ${JSON.stringify(r.text)}` : "daemon render");
     if (mode === "crash") process.exit(1);
     console.error("a warning on stderr");
     send({ event: "rendering", id: r.id, source: r.source, trigger: null });
     if (r.source.endsWith("bad.yml")) {
-      return send({ event: "rendered", id: r.id, ok: false, error: { kind: "authoring", type: "BlockError", message: "m", text: "Block '_p' is wrong" } });
+      return send({ event: "rendered", id: r.id, ok: false, error: { kind: "authoring", type: "BlockError", message: "m", text: "Block '_p' is wrong", block: "_p", occurrence: 2 } });
     }
     pdf(r.dest);
     send({ event: "rendered", id: r.id, ok: true, source: r.source, pdf: r.dest, destination: r.dest, ms: 5, locked: false, inputs: [], warnings: [] });

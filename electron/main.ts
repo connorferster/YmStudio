@@ -266,13 +266,23 @@ handle("log-set", (enabled: boolean) => {
   return logState();
 });
 handle("log-open", () => shell.openPath(logsDir()));
-handle("render", async (doc: string) => {
-  const pagesDir = join(app.getPath("temp"), "ymstudio-pages", String(Date.now()));
-  const r = await fsHost.renderPdf(doc, pagesDir);
+handle("render", async (doc: string, text?: string) => {
+  const pagesDir = fsHost.freshPagesDir(join(app.getPath("temp"), "ymstudio-pages"));
+  const r = await fsHost.renderPdf(doc, pagesDir, { text });
   if (!r.ok) return r;
-  const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}`;
-  return { ok: true, log: r.log, ms: r.ms, via: r.via, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
+  // The PDF's file is rewritten in place: a query keeps the viewer from showing a cached copy.
+  const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}&v=${Date.now()}`;
+  return { ok: true, log: r.log, ms: r.ms, via: r.via, canRenderText: r.canRenderText, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
+handle("pick-folder", async () => {
+  const r = await dialog.showOpenDialog({ properties: ["openDirectory"], title: "Open a project folder" });
+  return r.canceled ? null : r.filePaths[0];
+});
+handle("project", (path: string) => fsHost.projectInfo(path));
+handle("project-add", (path: string) => fsHost.addToProject(path));
+ipcMain.handle("ym:project-build", (e, path: string, all: boolean, token: string) =>
+  fsHost.buildProject(path, (step) => !e.sender.isDestroyed() && e.sender.send("ym:build-step", token, step), all),
+);
 
 // macOS: a document opened from the Finder or dropped on the Dock icon.
 let pendingOpen: string | null = null;

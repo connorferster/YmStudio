@@ -77,7 +77,21 @@ void (async () => {
     if (r.ok && r.via !== "daemon") fail(`render ${i + 1} used ${r.via}, not the daemon`);
     times.push(r.ms);
   }
-  stopWorkers();
   console.log("Daemon renders (ms):", times.join(", "));
   if (Math.min(...times.slice(1)) >= times[0]) fail("warm renders were no faster than the first");
+
+  // Live preview: the unsaved text, rendered to a preview copy (ymprint 0.22+).
+  const draft = await renderPdf(doc, undefined, { text: "Draft:\n  - Not saved yet. Ünïcode ✓\n" });
+  if (!draft.ok) fail(`a render of unsaved text failed: ${draft.log}`);
+  console.log("Unsaved text rendered in", draft.ms, "ms to", draft.ok && draft.pdf);
+  const broken = await renderPdf(doc, undefined, { text: "Draft:\n  - _p: {}\n" });
+  if (broken.ok || broken.error?.block !== "_p" || broken.error?.occurrence !== 1) fail(`a broken block wasn't located: ${JSON.stringify(broken.error)}`);
+  console.log("Broken block located:", JSON.stringify(broken.error));
+
+  // Projects: none around a temp folder, and the daemon can say so.
+  const { projectInfo } = await import("../host-node/fsHost");
+  const none = await projectInfo(doc);
+  if (none.root !== null || ("unsupported" in none && none.unsupported)) fail(`project lookup: ${JSON.stringify(none)}`);
+  console.log("Project lookup outside a project: OK");
+  stopWorkers();
 })();

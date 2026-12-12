@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { renderPdf, stopWorkers } from "../host-node/fsHost";
+import { buildProject, previewPdf, projectInfo, renderPdf, stopWorkers } from "../host-node/fsHost";
 import { configureTools } from "../host-node/tools";
 
 const fixtures = join(__dirname, "fixtures");
@@ -87,5 +87,45 @@ describe("rendering through the ym daemon", () => {
     expect(a.ok && a.pages).toEqual([join(dir, "p1", "page-1.png"), join(dir, "p1", "page-2.png")]);
     expect(b.ok && b.pages.length).toBe(2);
     expect(calls().filter((c) => c === "python start")).toHaveLength(1);
+  });
+
+  it("passes on where a block failed", async () => {
+    writeFileSync(join(dir, "bad.yml"), "x");
+    const r = await renderPdf(join(dir, "bad.yml"));
+    expect(!r.ok && r.error).toMatchObject({ block: "_p", occurrence: 2 });
+  });
+
+  it("renders unsaved text to a preview copy when ymprint can (0.22+)", async () => {
+    process.env.FAKE_YM_FEATURES = "text,project,add,build";
+    const doc = join(dir, "note.yml");
+    const saved = await renderPdf(doc);
+    expect(saved.ok && saved.canRenderText).toBe(true);
+    const r = await renderPdf(doc, undefined, { text: "Draft:\n  - not saved\n" });
+    expect(r.ok && r.pdf).toBe(previewPdf(doc));
+    expect(existsSync(previewPdf(doc))).toBe(true);
+    expect(calls()).toContain(`daemon render text ${JSON.stringify("Draft:\n  - not saved\n")}`);
+  });
+
+  it("says unsaved text needs ymprint 0.22 when the daemon can't render it", async () => {
+    const r = await renderPdf(join(dir, "note.yml"), undefined, { text: "x" });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.unsupported).toBe(true);
+    expect(calls()).not.toContain("convert");
+  });
+
+  it("reads the project and builds it, step by step", async () => {
+    process.env.FAKE_YM_FEATURES = "text,project,add,build";
+    const p = await projectInfo(join(dir, "note.yml"));
+    expect(p.root).toBe("/p");
+    const steps: string[] = [];
+    const b = await buildProject(dir, (s) => steps.push(`${s.step} ${s.status}`));
+    expect(steps).toEqual(["a.yml built", "b.yml failed"]);
+    expect(b.ok).toBe(false);
+  });
+
+  it("explains that projects need ymprint 0.22", async () => {
+    const p = await projectInfo(join(dir, "note.yml"));
+    expect(p.root).toBeNull();
+    expect("unsupported" in p && p.unsupported).toMatch(/0\.22/);
   });
 });

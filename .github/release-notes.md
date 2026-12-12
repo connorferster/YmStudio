@@ -6,7 +6,7 @@ An early preview of YmStudio for trying out. Expect rough edges, and please repo
 uv tool install "ymprint[hc]" --with forallpeople
 ```
 
-Already have it? `uv tool upgrade ymprint` to 0.21 or later for fast previews: YmStudio then keeps ymprint loaded between renders.
+Already have it? `uv tool upgrade ymprint` to 0.22 or later for fast previews, live preview as you type, and the project sidebar.
 
 **Download** the file for your system below:
 

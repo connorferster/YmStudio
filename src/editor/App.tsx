@@ -14,7 +14,8 @@ import {
 } from "@blocknote/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { readSchema, starterValue, type SchemaInfo } from "../core/schema";
-import { DEFAULT_LINE_WIDTH, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
+import { ProjectPanel } from "./ProjectPanel";
+import { DEFAULT_LINE_WIDTH, locateBlock, parseYmDocument, serializeYmDocument, type EditorBlock, type EditorDoc } from "../core/yamlDoc";
 import { availableAt, complete } from "../core/vars";
 import { baseName } from "../core/paths";
 import { focusMain, focusMainSoon, focusFirst, setLeaveEditor } from "./blockui/focus";
@@ -53,6 +54,20 @@ function toEditor(blocks: EditorBlock[]): PartialBlock<any, any, any>[] {
   );
 }
 
+/**
+ * ymprint's account of a failed block, short enough for the block's card: up to
+ * the traceback, plus its last line (the exception). The PDF tab has all of it.
+ */
+export function briefError(log: string): string {
+  const lines = log.trimEnd().split("\n");
+  const tb = lines.findIndex((l) => /^\s*Traceback\b/.test(l));
+  if (tb > 0) return [...lines.slice(0, tb), lines[lines.length - 1].trim()].join("\n");
+  return lines.length > 8 ? [...lines.slice(0, 8), "…"].join("\n") : lines.join("\n");
+}
+
+/** How long typing must pause before Live previews the unsaved text. */
+const LIVE_DELAY_MS = 700;
+
 function fromEditor(blocks: any[]): EditorBlock[] {
   const out: EditorBlock[] = [];
   for (const b of blocks) {
@@ -71,7 +86,7 @@ function fromEditor(blocks: any[]): EditorBlock[] {
         out.push({ type: b.type, content, children: fromEditor(b.children ?? []) });
         continue;
       case "ym":
-        out.push({ type: "ym", props: { key: b.props.key, value: b.props.value } });
+        out.push({ type: "ym", id: b.id, props: { key: b.props.key, value: b.props.value } });
         break;
     }
     // Children of a non-list block (an indented paragraph) are kept, flattened after it.
@@ -177,6 +192,15 @@ export function App({ host }: { host: Host }) {
   const widthRef = useRef(lineWidth);
   widthRef.current = lineWidth;
   const [render, setRender] = useState<RenderResult | null>(null);
+  const dirtyRef = useRef(false);
+  // The project sidebar: shown when the document is in a project (or a project folder was opened).
+  const [projectFolder, setProjectFolder] = useState<string | null>(null);
+  const [showProject, setShowProject] = useState(() => { try { return localStorage.getItem("ym.project") !== "0"; } catch { return true; } });
+  const [projectTick, setProjectTick] = useState(0);
+  const toggleProject = (on: boolean) => {
+    setShowProject(on);
+    try { localStorage.setItem("ym.project", on ? "1" : "0"); } catch { /* not kept */ }
+  };
   const [rendering, setRendering] = useState(false);
   const editor = useCreateBlockNote({
     schema,
@@ -242,6 +266,7 @@ export function App({ host }: { host: Host }) {
 
   const load = useCallback(
     async (path: string) => {
+      if (dirtyRef.current && getEnv().docPath && !confirm(`Discard the unsaved changes to ${baseName(getEnv().docPath!)}?`)) return;
       setStatus("Opening…");
       const [{ text, path: abs }, sch] = await Promise.all([host.openDocument(path), host.loadSchema(path)]);
       const si = readSchema(sch.schema);
@@ -256,8 +281,15 @@ export function App({ host }: { host: Host }) {
       setYaml(normalized);
       setSavedYaml(text === normalized ? text : "\u0000"); // a reformatted file counts as unsaved
       setStatus(`${si.blocks.length} blocks from ${baseName(sch.from)}`);
-      setEnv({ vars: null });
+      setEnv({ vars: null, blockError: null });
+      setRender(null);
+      setLastGood(null);
       scheduleInspect(0);
+      // Live: show the PDF straight away (and learn whether unsaved text can be previewed).
+      if (liveRef.current) {
+        setPanel("pdf");
+        runRenderRef.current("file");
+      }
     },
     [editor, host], // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -488,19 +520,88 @@ export function App({ host }: { host: Host }) {
     return text;
   }, [current, docPath, host]);
 
-  const renderPdf = useCallback(async () => {
-    if (!docPath) return;
-    setRendering(true);
-    setPanel("pdf");
-    try {
-      await save();
-      const r = await host.renderPdf(docPath);
-      setRender(r);
-      setStatus(r.ok ? `Rendered in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}` : "Render failed");
-    } finally {
-      setRendering(false);
+  // --- rendering and live preview -----------------------------------------------------
+  //
+  // "save" saves, then renders the file (Render PDF, Ctrl Enter, and Ctrl S with Live on);
+  // "file" renders the file as it is (on opening); "text" renders the unsaved text to a
+  // preview copy, a moment after typing stops (Live on, ymprint 0.22+).
+  type RenderMode = "save" | "file" | "text";
+  const [live, setLive] = useState(() => { try { return localStorage.getItem("ym.live") !== "0"; } catch { return true; } });
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const canText = useRef(false);
+  const renderBusy = useRef(false);
+  const renderQueued = useRef<RenderMode | null>(null);
+  const liveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [lastGood, setLastGood] = useState<RenderResult | null>(null);
+
+  const markFailedBlock = useCallback((r: RenderResult) => {
+    const at = r.error;
+    if (r.ok || !at?.block || !at.occurrence || at.include_chain?.length || !doc) return setEnv({ blockError: null });
+    const id = locateBlock({ ...doc, blocks: fromEditor(editor.document) }, at.block, at.occurrence);
+    setEnv({ blockError: id ? { id, message: briefError(r.log) } : null });
+  }, [doc, editor]);
+
+  const runRender = useCallback(async (mode: RenderMode) => {
+    const d = getEnv().docPath;
+    if (!d) return;
+    if (renderBusy.current) {
+      // One render at a time; the latest request wins, and a save beats a preview.
+      if (renderQueued.current !== "save") renderQueued.current = mode;
+      return;
     }
-  }, [docPath, host, save]);
+    renderBusy.current = true;
+    setRendering(true);
+    try {
+      if (mode === "save") {
+        await save();
+        setProjectTick((t) => t + 1);
+      }
+      const r = await host.renderPdf(d, mode === "text" ? { text: currentRef.current() } : undefined);
+      if (r.unsupported) {
+        canText.current = false;
+        setStatus("Live preview of unsaved changes needs ymprint 0.22: save to render");
+        return;
+      }
+      if (r.ok) {
+        canText.current = !!r.canRenderText;
+        setLastGood(r);
+      }
+      setRender(r);
+      markFailedBlock(r);
+      const took = r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`;
+      setStatus(r.ok ? `${mode === "text" ? "Previewed" : "Rendered"} in ${took}` : "Render failed");
+    } catch (e: any) {
+      setStatus(String(e?.message ?? e));
+    } finally {
+      renderBusy.current = false;
+      setRendering(false);
+      const next = renderQueued.current;
+      renderQueued.current = null;
+      if (next) runRender(next);
+    }
+  }, [host, save, markFailedBlock]);
+  const runRenderRef = useRef(runRender);
+  runRenderRef.current = runRender;
+
+  const renderPdf = useCallback(async () => {
+    setPanel("pdf");
+    clearTimeout(liveTimer.current);
+    await runRender("save");
+  }, [runRender]);
+
+  /** With Live on: preview the unsaved text a moment after typing stops. */
+  const scheduleLive = useCallback(() => {
+    if (!liveRef.current || !canText.current) return;
+    clearTimeout(liveTimer.current);
+    liveTimer.current = setTimeout(() => runRenderRef.current("text"), LIVE_DELAY_MS);
+  }, []);
+
+  const toggleLive = (on: boolean) => {
+    setLive(on);
+    try { localStorage.setItem("ym.live", on ? "1" : "0"); } catch { /* not kept */ }
+    if (on && getEnv().docPath) runRender(dirtyRef.current && canText.current ? "text" : "file");
+  };
 
   // Concept C: Ctrl . in a block opens the Block panel and moves there.
   const inspectorRef = useRef<HTMLDivElement>(null);
@@ -542,7 +643,10 @@ export function App({ host }: { host: Host }) {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        save();
+        if (liveRef.current) {
+          clearTimeout(liveTimer.current);
+          runRenderRef.current("save");
+        } else save();
       }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
@@ -552,6 +656,8 @@ export function App({ host }: { host: Host }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [save, renderPdf]);
+  // Leaving a document: no preview of it may land on the next one.
+  useEffect(() => () => clearTimeout(liveTimer.current), [docPath]);
 
   // Dropped image files: saved to _graphics/ and placed after the block under the pointer.
   const wrap = useRef<HTMLDivElement>(null);
@@ -579,6 +685,7 @@ export function App({ host }: { host: Host }) {
   }, [editor]);
 
   const dirty = yaml !== savedYaml;
+  dirtyRef.current = dirty;
   const items = useMemo(() => (q: string) => Promise.resolve(filterSuggestionItems(slashItems(editor, info), q)), [editor, info]);
   const name = (docPath ? baseName(docPath) : "No document");
 
@@ -598,18 +705,33 @@ export function App({ host }: { host: Host }) {
             </select>
           </label>
           <button onClick={async () => { const p = await host.pickDocument(); if (p) load(p); }}>Open</button>
+          <button onClick={async () => {
+            const f = await host.pickFolder();
+            if (!f) return;
+            const p = await host.project(f);
+            if (!p.root) return setStatus("unsupported" in p && p.unsupported ? p.unsupported : "No ymprint project (*.ymprint.yml) in or above that folder");
+            setProjectFolder(f);
+            toggleProject(true);
+          }} title="Open a project folder: its documents in a sidebar, and ym build">Project</button>
           <button onClick={save} disabled={!docPath}>Save <kbd>Ctrl S</kbd></button>
+          <label className="live" title="Render a moment after you stop typing, and on every save. Unsaved changes are previewed from a copy; the document's own PDF is written when you save.">
+            <input type="checkbox" checked={live} onChange={(e) => toggleLive(e.target.checked)} /> Live
+          </label>
           <button className="primary" onClick={renderPdf} disabled={!docPath || rendering}>
             {rendering ? "Rendering…" : "Render PDF"} <kbd>Ctrl ↵</kbd>
           </button>
         </div>
       </header>
-      <main className="split">
+      <main className={showProject ? "split with-project" : "split"}>
+        {showProject && (
+          <ProjectPanel host={host} docPath={docPath} folder={projectFolder} onOpen={(p) => load(p)}
+            refreshKey={projectTick} onClose={() => toggleProject(false)} />
+        )}
         <section className="page" ref={wrap}>
           {pasted && <PasteToast state={pasted} onChoose={choosePaste} onClose={() => setPasted(null)} />}
           <VarHover container={wrap} namesAt={namesAt} />
           <BlockNoteView editor={editor} slashMenu={false} theme="light"
-            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); }}
+            onChange={() => { setYaml(current()); indexAvailability(getEnv().vars); scheduleInspect(); scheduleLive(); }}
             onSelectionChange={() => {
               const b = editor.getTextCursorPosition().block;
               setCursorId(b.id);
@@ -647,7 +769,7 @@ export function App({ host }: { host: Host }) {
               <pre className="yaml-text" data-testid="yaml" aria-hidden>{yaml}</pre>
             </div>
           )}
-          {panel === "pdf" && <PdfPanel render={render} rendering={rendering} />}
+          {panel === "pdf" && <PdfPanel render={render} lastGood={lastGood} rendering={rendering} />}
           {panel === "block" && (
             <div className="block-panel" ref={inspectorRef}>
               <BlockInspector
@@ -682,14 +804,23 @@ export function App({ host }: { host: Host }) {
   );
 }
 
-function PdfPanel({ render, rendering }: { render: RenderResult | null; rendering: boolean }) {
+/**
+ * The PDF tab. A failed render shows its error above the last good pages (dimmed),
+ * so a half-typed block doesn't blank the preview.
+ */
+function PdfPanel({ render, lastGood, rendering }: { render: RenderResult | null; lastGood: RenderResult | null; rendering: boolean }) {
   if (!render) return <p className="hint">{rendering ? "Rendering…" : "Render the PDF to preview it here."}</p>;
-  if (!render.ok) return <pre className="log">{render.log}</pre>;
+  const shown = render.ok ? render : lastGood;
   return (
-    <div className={rendering ? "pages busy" : "pages"}>
-      {render.pageUrls?.length
-        ? render.pageUrls.map((u) => <img key={u} src={u} alt="PDF page" />)
-        : <iframe title="PDF" src={render.pdfUrl} />}
+    <div className="pdf-panel">
+      {!render.ok && <pre className="pdf-error" role="alert">{render.log}</pre>}
+      {shown && (
+        <div className={["pages", rendering ? "busy" : "", render.ok ? "" : "stale"].join(" ").trim()}>
+          {shown.pageUrls?.length
+            ? shown.pageUrls.map((u, i) => <img key={i} src={u} alt={`PDF page ${i + 1}`} />)
+            : <iframe title="PDF" src={shown.pdfUrl} />}
+        </div>
+      )}
     </div>
   );
 }

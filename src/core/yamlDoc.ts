@@ -26,7 +26,7 @@ export type EditorBlock =
   | { type: "heading"; props: { level: number }; content: Inline[] }
   | { type: "paragraph"; content: Inline[] }
   | { type: "bulletListItem" | "numberedListItem"; content: Inline[]; children: EditorBlock[] }
-  | { type: "ym"; props: { key: string; value: string } };
+  | { type: "ym"; props: { key: string; value: string }; /** The editor's block id, when it came from the editor */ id?: string };
 
 export interface EditorDoc {
   /** Lines before the YAML, e.g. the `# yaml-language-server: $schema=...` modeline */
@@ -198,6 +198,15 @@ function listToYaml(blocks: EditorBlock[]): Item[] {
   return out;
 }
 
+/** Which editor block an entry was written from (not enumerable: it isn't YAML). */
+const BLOCK_ID = Symbol("blockId");
+function tagged<T extends object>(entry: T, id: string | null): T {
+  if (id == null) return entry;
+  Object.defineProperty(entry, BLOCK_ID, { value: id, enumerable: false });
+  return entry;
+}
+const idOf = (entry: unknown): string | null => (entry && typeof entry === "object" && (entry as any)[BLOCK_ID]) || null;
+
 /** Runs of list items become `{_ul: [...]}` / `{_ol: [...]}`. */
 function groupLists(blocks: EditorBlock[]): Item[] {
   const out: Item[] = [];
@@ -223,7 +232,7 @@ function groupLists(blocks: EditorBlock[]): Item[] {
       continue;
     }
     // Records are a list item of their own; a section holding only them is unwrapped below.
-    if (b.type === "ym") out.push(b.props.key === TABLE_KEY ? JSON.parse(b.props.value) : { [b.props.key]: JSON.parse(b.props.value) });
+    if (b.type === "ym") out.push(b.props.key === TABLE_KEY ? JSON.parse(b.props.value) : tagged({ [b.props.key]: JSON.parse(b.props.value) }, b.id ?? null));
     i++;
   }
   return out;
@@ -238,8 +247,30 @@ function sectionValue(items: Item[]): Item {
   return items.length ? items : null;
 }
 
+/**
+ * The block keys of the document as ymprint meets them, in order, each with the
+ * editor block it was written from (null for a key YmStudio wrote itself, such
+ * as a loose paragraph's `_p_2`). ymprint reports a failed block as "the Nth
+ * block with key K", which this turns back into the editor block.
+ */
+export function blockKeyOrder(blocks: EditorBlock[], front: Record<string, unknown> = {}): { id: string | null; key: string }[] {
+  const out: { id: string | null; key: string }[] = [];
+  blocksToValue(blocks, front, (id, key) => out.push({ id, key }));
+  return out;
+}
+
+/** The editor block that ymprint's "the Nth block with key K" (N from 1) means, if any. */
+export function locateBlock(doc: EditorDoc, key: string, occurrence: number): string | null {
+  const front = doc.front.trim() ? (parseDocument(doc.front).toJSON() ?? {}) : {};
+  return blockKeyOrder(doc.blocks, front).filter((k) => k.key === key)[occurrence - 1]?.id ?? null;
+}
+
 /** Builds the document's YAML value from flat blocks, nesting by heading level. */
-export function blocksToValue(blocks: EditorBlock[], front: Record<string, unknown> = {}): Item {
+export function blocksToValue(
+  blocks: EditorBlock[],
+  front: Record<string, unknown> = {},
+  record?: (id: string | null, key: string) => void,
+): Item {
   const root: Section = { level: 0, items: [] };
   const stack: Section[] = [root];
   let pending: EditorBlock[] = [];
@@ -289,17 +320,37 @@ export function blocksToValue(blocks: EditorBlock[], front: Record<string, unkno
       if (!top.has(k)) return k;
     }
   };
+  // Within a section, keys are as written; walk it in order for 'record'.
+  const walk = (value: unknown) => {
+    if (!Array.isArray(value)) return;
+    for (const it of value) {
+      if (!isEntry(it)) continue;
+      const [[k, v]] = Object.entries(it);
+      if (k.startsWith("_")) record!(idOf(it), k);
+      else walk(v);
+    }
+  };
   for (const it of items) {
     if (isEntry(it)) {
       const [[k, v]] = Object.entries(it);
-      top.set(unique(k), v);
+      const key = unique(k);
+      top.set(key, v);
+      if (record) key.startsWith("_") ? record(idOf(it), key) : walk(v);
     } else if (it instanceof Scalar) {
       // One `_p` per paragraph, so each reads back as one.
-      for (const para of String(it.value).split("\n").filter((t) => t.trim())) top.set(unique("_p"), prose(para));
+      for (const para of String(it.value).split("\n").filter((t) => t.trim())) {
+        const key = unique("_p");
+        top.set(key, prose(para));
+        record?.(null, key);
+      }
     } else if (Array.isArray(it)) {
-      top.set(unique("_table"), { data: it });
+      const key = unique("_table");
+      top.set(key, { data: it });
+      record?.(null, key);
     } else if (it != null) {
-      top.set(unique("_p"), it);
+      const key = unique("_p");
+      top.set(key, it);
+      record?.(null, key);
     }
   }
   return top;

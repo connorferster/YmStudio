@@ -14,7 +14,17 @@ contextBridge.exposeInMainWorld("ymBridge", {
   save: (path: string, text: string) => invoke("save", path, text),
   schema: (doc: string) => invoke("schema", doc),
   image: (doc: string, bytes: Uint8Array, mime: string, name?: string) => invoke("image", doc, bytes, mime, name),
-  render: (doc: string) => invoke("render", doc),
+  render: (doc: string, text?: string) => invoke("render", doc, text),
+  pickFolder: () => invoke("pick-folder"),
+  project: (path: string) => invoke("project", path),
+  projectAdd: (path: string) => invoke("project-add", path),
+  // Each finished step comes as an event tagged with this build's token.
+  projectBuild: (path: string, all: boolean, onStep: (s: unknown) => void) => {
+    const token = `${Date.now()}-${Math.random()}`;
+    const listener = (_e: unknown, t: string, step: unknown) => t === token && onStep(step);
+    ipcRenderer.on("ym:build-step", listener);
+    return invoke("project-build", path, all, token).finally(() => ipcRenderer.removeListener("ym:build-step", listener));
+  },
   vars: (doc: string, text: string) => invoke("vars", doc, text),
   imageUrl: (doc: string, url: string) => invoke("image-url", doc, url),
   settingsGet: () => invoke("settings-get"),

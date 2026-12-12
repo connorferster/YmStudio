@@ -15,13 +15,14 @@ import { join } from "node:path";
 type Message = Record<string, any>;
 
 interface Pending {
+  progress?: (m: Message) => void;
   resolve: (m: Message) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
 /** Messages that only report progress; the reply to a request comes after them. */
-const PROGRESS = new Set(["rendering"]);
+const PROGRESS = new Set(["rendering", "step"]);
 
 export class LineWorker {
   readonly ready: Promise<Message>;
@@ -88,9 +89,10 @@ export class LineWorker {
       return;
     }
     if (m.event === "ready") return this.onReady(m);
-    if (m.id == null || PROGRESS.has(m.event)) return;
+    if (m.id == null) return;
     const p = this.pending.get(m.id);
     if (!p) return;
+    if (PROGRESS.has(m.event)) return p.progress?.(m);
     this.pending.delete(m.id);
     clearTimeout(p.timer);
     p.resolve(m);
@@ -108,7 +110,7 @@ export class LineWorker {
   }
 
   /** Sends a request and resolves with its reply (the message with its id). */
-  request(body: Message, timeoutMs: number): Promise<Message> {
+  request(body: Message, timeoutMs: number, progress?: (m: Message) => void): Promise<Message> {
     if (this.closed) return Promise.reject(new Error("the helper has stopped"));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
@@ -117,7 +119,7 @@ export class LineWorker {
         reject(new Error(`no answer in ${timeoutMs / 1000} s`));
         this.close(true);
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, { resolve, reject, timer, progress });
       this.child.stdin.write(JSON.stringify({ ...body, id }) + "\n");
     });
   }
