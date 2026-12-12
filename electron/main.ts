@@ -257,6 +257,7 @@ const settingsState = async () => {
 handle("settings-get", settingsState);
 handle("settings-set", async (s: fsHost.ToolSettings) => {
   writeSettings({ ...readSettings(), ymCommand: s.ymCommand, ymPython: s.ymPython });
+  fsHost.stopWorkers();
   return settingsState();
 });
 handle("log-set", (enabled: boolean) => {
@@ -270,7 +271,7 @@ handle("render", async (doc: string) => {
   const r = await fsHost.renderPdf(doc, pagesDir);
   if (!r.ok) return r;
   const url = (p: string) => `ymasset://file/?path=${encodeURIComponent(p)}`;
-  return { ok: true, log: r.log, ms: r.ms, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
+  return { ok: true, log: r.log, ms: r.ms, via: r.via, pdfUrl: url(r.pdf), pageUrls: r.pages.map(url) };
 });
 
 // macOS: a document opened from the Finder or dropped on the Dock icon.
@@ -324,3 +325,4 @@ app.whenReady().then(() => {
 });
 
 app.on("window-all-closed", () => process.platform !== "darwin" && app.quit());
+app.on("will-quit", () => fsHost.stopWorkers());

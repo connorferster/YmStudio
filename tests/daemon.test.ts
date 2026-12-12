@@ -1,0 +1,91 @@
+import { existsSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { renderPdf, stopWorkers } from "../host-node/fsHost";
+import { configureTools } from "../host-node/tools";
+
+const fixtures = join(__dirname, "fixtures");
+const node = (script: string) => `${process.execPath} ${join(fixtures, script)}`;
+const saved = { ...process.env };
+let dir: string, log: string;
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "ymdaemon-"));
+  log = join(dir, "calls.log");
+  writeFileSync(log, "");
+  process.env.FAKE_YM_LOG = log;
+  process.env.YM_CMD = node("fake-ym.mjs");
+  process.env.YM_PYTHON = node("fake-py.mjs");
+  writeFileSync(join(dir, "note.yml"), "Title:\n  - text\n");
+});
+afterEach(() => {
+  stopWorkers();
+  for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+  Object.assign(process.env, saved);
+  configureTools({});
+});
+const calls = () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean);
+
+describe("rendering through the ym daemon", () => {
+  it("starts the daemon once and renders through it", async () => {
+    const doc = join(dir, "note.yml");
+    const a = await renderPdf(doc);
+    const b = await renderPdf(doc);
+    expect(a.ok && b.ok).toBe(true);
+    expect(a.ok && a.via).toBe("daemon");
+    expect(calls()).toEqual([`daemon start ${dir}`, "daemon render", "daemon render"]);
+    expect(existsSync(join(dir, "note.pdf"))).toBe(true);
+  });
+
+  it("returns the daemon's account of a failed render", async () => {
+    writeFileSync(join(dir, "bad.yml"), "x");
+    const r = await renderPdf(join(dir, "bad.yml"));
+    expect(r.ok).toBe(false);
+    expect(r.log).toContain("Block '_p' is wrong");
+  });
+
+  it("uses convert when the ym command has no daemon, and stops asking", async () => {
+    process.env.FAKE_YM_MODE = "old";
+    const doc = join(dir, "note.yml");
+    const a = await renderPdf(doc);
+    await renderPdf(doc);
+    expect(a.ok && a.via).toBe("convert");
+    expect(calls()).toEqual(["convert", "convert"]);
+  });
+
+  it("falls back to convert when the daemon dies mid-render, then starts a new one", async () => {
+    process.env.FAKE_YM_MODE = "crash";
+    const doc = join(dir, "note.yml");
+    const a = await renderPdf(doc);
+    expect(a.ok && a.via).toBe("convert");
+    process.env.FAKE_YM_MODE = "daemon";
+    const b = await renderPdf(doc);
+    expect(b.ok && b.via).toBe("daemon");
+    expect(calls()).toEqual([`daemon start ${dir}`, "daemon render", "convert", `daemon start ${dir}`, "daemon render"]);
+  });
+
+  it("restarts the daemon for another folder, and when the folder's Python changes", async () => {
+    const other = mkdtempSync(join(tmpdir(), "ymdaemon-other-"));
+    writeFileSync(join(other, "b.yml"), "x");
+    await renderPdf(join(dir, "note.yml"));
+    await renderPdf(join(other, "b.yml"));
+    const py = join(other, "helpers.py");
+    writeFileSync(py, "x = 1\n");
+    const later = new Date(Date.now() + 10_000);
+    utimesSync(py, later, later);
+    await renderPdf(join(other, "b.yml"));
+    expect(calls().filter((c) => c.startsWith("daemon start"))).toEqual([
+      `daemon start ${dir}`, `daemon start ${other}`, `daemon start ${other}`,
+    ]);
+  });
+
+  it("makes page images with one long-lived Python", async () => {
+    const doc = join(dir, "note.yml");
+    const a = await renderPdf(doc, join(dir, "p1"));
+    const b = await renderPdf(doc, join(dir, "p2"));
+    expect(a.ok && a.pages).toEqual([join(dir, "p1", "page-1.png"), join(dir, "p1", "page-2.png")]);
+    expect(b.ok && b.pages.length).toBe(2);
+    expect(calls().filter((c) => c === "python start")).toHaveLength(1);
+  });
+});

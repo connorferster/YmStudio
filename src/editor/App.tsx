@@ -496,7 +496,7 @@ export function App({ host }: { host: Host }) {
       await save();
       const r = await host.renderPdf(docPath);
       setRender(r);
-      setStatus(r.ok ? `Rendered in ${(r.ms / 1000).toFixed(1)} s` : "Render failed");
+      setStatus(r.ok ? `Rendered in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}` : "Render failed");
     } finally {
       setRendering(false);
     }

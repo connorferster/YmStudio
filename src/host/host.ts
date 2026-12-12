@@ -6,6 +6,8 @@ export interface RenderResult {
   ok: boolean;
   log: string;
   ms: number;
+  /** What rendered it: the ym command's daemon, or a `ym convert` run. */
+  via?: "daemon" | "convert";
   pdfUrl?: string;
   pageUrls?: string[];
 }

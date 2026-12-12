@@ -63,7 +63,7 @@ Start with **Help → Open example document**. It puts a sample report (variable
 | Paste a table | Copy cells in Excel or Google Sheets, then Ctrl V in the document or into a table's grid |
 | Edit the YAML | **YAML** tab: type, and the blocks follow when the YAML is valid |
 | Save | Ctrl S |
-| Render the PDF | Ctrl Enter, or **Render PDF**. It saves, runs `ym convert`, and shows the PDF in the **PDF** tab. |
+| Render the PDF | Ctrl Enter, or **Render PDF**. It saves, renders, and shows the PDF in the **PDF** tab. With ymprint 0.21 or later, YmStudio keeps `ym daemon` running, so after the first render each one takes a fraction of a second; with an older ymprint it runs `ym convert` each time. |
 
 Ctrl is Cmd on macOS.
 

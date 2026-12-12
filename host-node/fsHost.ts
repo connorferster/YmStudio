@@ -15,6 +15,7 @@ const run = promisify(execFile);
 
 export { configureTools, pythonCommand, toolEnv, which, ymCommand, type ToolSettings } from "./tools";
 import { explainSpawnError, INSTALL_HINT, pythonCommand, toolEnv, ymCommand } from "./tools";
+import { LineWorker, PAGES_SCRIPT, pythonChangedSince } from "./workers";
 
 const here = typeof __dirname !== "undefined" ? __dirname : dirname(fileURLToPath(import.meta.url));
 
@@ -122,45 +123,154 @@ export function assetPath(docPath: string, source: string) {
   return isAbsolute(source) ? source : resolve(dirname(resolve(docPath)), source);
 }
 
+// ---- Rendering --------------------------------------------------------------
+
+/** The ym command's daemon, when it has one (ymprint 0.21+), for the document's folder. */
+let daemon: { key: string; worker: LineWorker } | null = null;
+/** ym commands found to have no `daemon` (older ymprint): they use `ym convert`. */
+const noDaemon = new Set<string>();
+/** The Python that makes page images, and whether it has PyMuPDF. */
+let pagesWorker: { key: string; worker: LineWorker } | null = null;
+
+const DAEMON_START_MS = 120_000;
+const RENDER_MS = 300_000;
+
 /**
- * Renders the document with `ym convert` and returns the PDF's path, plus PNGs of
- * its pages when PyMuPDF is at hand (for a preview that needs no PDF viewer).
+ * Stops the helper processes (they also stop by themselves when the app exits)
+ * and forgets which commands had no daemon: the next render looks again, e.g.
+ * after Settings change or ymprint is upgraded.
  */
-export async function renderPdf(docPath: string, pagesDir?: string) {
+export function stopWorkers() {
+  daemon?.worker.close();
+  pagesWorker?.worker.close();
+  daemon = pagesWorker = null;
+  noDaemon.clear();
+}
+
+async function ymDaemon(dir: string): Promise<LineWorker | null> {
   const [cmd, ...args] = ymCommand();
-  const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
-  const started = Date.now();
-  let log = "";
+  const command = JSON.stringify([cmd, ...args]);
+  if (noDaemon.has(command)) return null;
+  const key = JSON.stringify([cmd, ...args, dir]);
+  if (daemon && (daemon.key !== key || daemon.worker.closed || pythonChangedSince(dir, daemon.worker.started))) {
+    daemon.worker.close();
+    daemon = null;
+  }
+  if (!daemon) {
+    const label = `${basename(cmd)} daemon`;
+    const worker = new LineWorker(cmd, [...args, "daemon", "--no-watch"], {
+      cwd: dir,
+      env: toolEnv(),
+      readyTimeoutMs: DAEMON_START_MS,
+      log: (t) => toolOutput(label, t),
+    });
+    daemon = { key, worker };
+  }
+  const { worker } = daemon;
+  try {
+    const ready = await worker.ready;
+    if (ready.protocol !== 1) throw new Error(`speaks protocol ${ready.protocol}, not 1`);
+    return worker;
+  } catch (e: any) {
+    const why = String(e?.message ?? e);
+    // An older ymprint: Typer says "No such command 'daemon'".
+    if (/no such command|ENOENT/i.test(why)) noDaemon.add(command);
+    toolOutput("render", `no daemon (${why.split("\n").pop()}); using convert`);
+    if (daemon?.worker === worker) daemon = null;
+    worker.close(true);
+    return null;
+  }
+}
+
+type Rendered = { ok: true; pdf: string; log: string; via: "daemon" | "convert" } | { ok: false; log: string };
+
+async function renderWithDaemon(docPath: string, dest: string): Promise<Rendered | null> {
+  const worker = await ymDaemon(dirname(resolve(docPath)));
+  if (!worker) return null;
+  let m;
+  try {
+    m = await worker.request({ cmd: "render", source: resolve(docPath), dest }, RENDER_MS);
+  } catch (e: any) {
+    // The daemon stopped mid-render: start afresh next time, and use convert now.
+    toolOutput("render", `the daemon stopped (${String(e?.message ?? e).split("\n").pop()}); using convert`);
+    if (daemon?.worker === worker) daemon = null;
+    worker.close(true);
+    return null;
+  }
+  if (m.event === "error") return { ok: false, log: String(m.message) };
+  if (!m.ok) return { ok: false, log: String(m.error?.text || m.error?.message || "Render failed") };
+  const warnings: string[] = m.warnings ?? [];
+  const locked = m.locked ? [`${basename(dest)} is open in another program; showing a copy: ${m.pdf}`] : [];
+  return { ok: true, pdf: String(m.pdf), log: [...warnings, ...locked].join("\n"), via: "daemon" };
+}
+
+async function renderWithConvert(docPath: string, dest: string): Promise<Rendered> {
+  const [cmd, ...args] = ymCommand();
   try {
     const r = await run(cmd, [...args, "convert", resolve(docPath), "--dest", dest], {
       cwd: dirname(resolve(docPath)),
       maxBuffer: 16 << 20,
       env: toolEnv(),
     });
-    log = (r.stdout + r.stderr).trim();
-    toolOutput(`ym convert ${basename(docPath)}`, `${r.stderr}\nrendered in ${Date.now() - started} ms`);
+    toolOutput(`ym convert ${basename(docPath)}`, r.stderr);
+    return { ok: true, pdf: dest, log: (r.stdout + r.stderr).trim(), via: "convert" };
   } catch (e: any) {
-    const log = e?.code === "ENOENT" ? `ymprint's \`ym\` command wasn't found (tried: ${cmd}).\n\n${INSTALL_HINT}` : String(e.stderr || e.stdout || e.message).trim();
     toolOutput(`ym convert ${basename(docPath)}`, `failed (${[cmd, ...args].join(" ")}):\n${e?.stderr || e?.stdout || e?.message || e}`);
-    return { ok: false as const, log, ms: Date.now() - started };
+    const log = e?.code === "ENOENT" ? `ymprint's \`ym\` command wasn't found (tried: ${cmd}).\n\n${INSTALL_HINT}` : String(e.stderr || e.stdout || e.message).trim();
+    return { ok: false, log };
   }
-  let pages: string[] = [];
-  if (pagesDir) {
-    await mkdir(pagesDir, { recursive: true });
-    const script =
-      "import sys,fitz\nd=fitz.open(sys.argv[1])\nfor i,p in enumerate(d):\n" +
-      " p.get_pixmap(dpi=110).save(f'{sys.argv[2]}/page-{i+1}.png')\nprint(len(d))";
-    try {
-      const py = pythonCommand();
-      const r = await run(py[0], [...py.slice(1), "-c", script, dest, pagesDir], { env: toolEnv() });
-      const n = Number(r.stdout.trim());
-      pages = Array.from({ length: n }, (_, i) => join(pagesDir, `page-${i + 1}.png`));
-    } catch (e: any) {
-      /* no PyMuPDF: the PDF itself is still there */
-      toolOutput("page previews", `none: ${String(e?.stderr || e?.message || e).trim().split("\n").pop()}`);
+}
+
+async function pageImages(pdf: string, pagesDir: string): Promise<string[]> {
+  const py = pythonCommand();
+  const key = JSON.stringify(py);
+  if (!pagesWorker || pagesWorker.key !== key || pagesWorker.worker.closed) {
+    pagesWorker?.worker.close();
+    pagesWorker = {
+      key,
+      worker: new LineWorker(py[0], [...py.slice(1), "-c", PAGES_SCRIPT], {
+        env: toolEnv(),
+        readyTimeoutMs: 60_000,
+        log: (t) => toolOutput("page previews", t),
+      }),
+    };
+  }
+  const { worker } = pagesWorker;
+  try {
+    const ready = await worker.ready;
+    if (!ready.fitz) {
+      toolOutput("page previews", `none: ${ready.why ?? "no PyMuPDF"}`);
+      return [];
     }
+    await mkdir(pagesDir, { recursive: true });
+    const m = await worker.request({ pdf, dir: pagesDir, dpi: 110 }, 120_000);
+    if (m.error) throw new Error(m.error);
+    return Array.from({ length: Number(m.pages) }, (_, i) => join(pagesDir, `page-${i + 1}.png`));
+  } catch (e: any) {
+    /* no page images: the PDF itself is still there */
+    toolOutput("page previews", `none: ${String(e?.message || e).trim().split("\n").pop()}`);
+    if (pagesWorker?.worker === worker) pagesWorker = null;
+    worker.close(true);
+    return [];
   }
-  return { ok: true as const, pdf: dest, pages, log, ms: Date.now() - started, size: (await stat(dest)).size };
+}
+
+/**
+ * Renders the document and returns the PDF's path, plus PNGs of its pages when
+ * PyMuPDF is at hand (for a preview that needs no PDF viewer). Uses the ym
+ * command's daemon when it has one, which stays loaded between renders, and
+ * `ym convert` otherwise.
+ */
+export async function renderPdf(docPath: string, pagesDir?: string) {
+  const dest = join(dirname(resolve(docPath)), basename(docPath, extname(docPath)) + ".pdf");
+  const started = Date.now();
+  const r = (await renderWithDaemon(docPath, dest)) ?? (await renderWithConvert(docPath, dest));
+  const rendered = Date.now() - started;
+  if (!r.ok) return { ok: false as const, log: r.log, ms: rendered };
+  const pages = pagesDir ? await pageImages(r.pdf, pagesDir) : [];
+  const ms = Date.now() - started;
+  toolOutput(`render ${basename(docPath)}`, `rendered in ${rendered} ms by ${r.via}, ${ms} ms with page images`);
+  return { ok: true as const, pdf: r.pdf, pages, log: r.log, ms, via: r.via, size: (await stat(r.pdf)).size };
 }
 
 export function relativeTo(docPath: string, file: string) {
