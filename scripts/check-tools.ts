@@ -65,3 +65,19 @@ try {
   fail(`ym convert through a pipe failed: ${String(e.stderr ?? e.message).trim().split("\n").slice(-2).join(" ")}`);
 }
 if (!existsSync(join(dir, "note.pdf"))) fail("no PDF was written");
+
+// The preview as the app makes it: through ym's daemon (ymprint 0.21+), which
+// stays loaded, so the second render skips Python's start-up.
+void (async () => {
+  const { renderPdf, stopWorkers } = await import("../host-node/fsHost");
+  const times: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const r = await renderPdf(doc);
+    if (!r.ok) fail(`render ${i + 1} failed: ${r.log}`);
+    if (r.ok && r.via !== "daemon") fail(`render ${i + 1} used ${r.via}, not the daemon`);
+    times.push(r.ms);
+  }
+  stopWorkers();
+  console.log("Daemon renders (ms):", times.join(", "));
+  if (Math.min(...times.slice(1)) >= times[0]) fail("warm renders were no faster than the first");
+})();

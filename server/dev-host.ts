@@ -60,7 +60,7 @@ createServer(async (req, res) => {
         const r = await fsHost.renderPdf(doc, dir);
         if (!r.ok) return json(200, r);
         return json(200, {
-          ok: true, log: r.log, ms: r.ms,
+          ok: true, log: r.log, ms: r.ms, via: r.via,
           pdfUrl: `/api/file?${new URLSearchParams({ path: r.pdf })}`,
           pageUrls: r.pages.map((x) => `/api/file?${new URLSearchParams({ path: x })}`),
         });
